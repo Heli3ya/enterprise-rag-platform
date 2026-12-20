@@ -262,7 +262,39 @@ cd frontend && npx playwright test e2e/version-history.spec.ts
 cd C:\Users\heliya\enterprise-rag-platform\frontend; npx playwright test e2e/version-history.spec.ts --output=C:\tmp\pw-ui-run --trace=off
 ```
 
-## ۹. چک‌لیست قبل از Merge
+### تست جداگانه هر ساب تسک (زیرساخت گراف دانش)
+
+تمام تستها از `unittest` استاندارد پایتوناند و نیازی به Neo4j یا نصب درایور ندارند (درایور با fake شبیهسازی میشود):
+
+```powershell
+# ساب تسک ۱ — سرویس Neo4j در Compose، Volume و متغیرهای محیطی
+cd C:\Users\heliya\enterprise-rag-platform\ai_service; python -m unittest -v test_graph_compose
+
+# ساب تسک ۲ — درایور ناهمگام، Lifespan و وضعیت سلامت
+cd C:\Users\heliya\enterprise-rag-platform\ai_service; python -m unittest -v test_graph_client
+
+# ساب تسک ۳ — اسکیما، قیود ترکیبی و ایزوله tenant
+cd C:\Users\heliya\enterprise-rag-platform\ai_service; python -m unittest -v test_graph_schema
+```
+
+همانها در Git Bash:
+
+```bash
+cd ai_service && python -m unittest -v test_graph_compose
+cd ai_service && python -m unittest -v test_graph_client
+cd ai_service && python -m unittest -v test_graph_schema
+```
+
+اعتبار ساختاری Compose و اثبات عملی روی سرویس واقعی:
+
+```powershell
+cd C:\Users\heliya\enterprise-rag-platform; docker compose config --quiet
+cd C:\Users\heliya\enterprise-rag-platform; docker compose up -d --build neo4j ai_service
+cd C:\Users\heliya\enterprise-rag-platform; docker compose exec ai_service curl -s http://127.0.0.1:8001/health/
+cd C:\Users\heliya\enterprise-rag-platform; docker compose exec ai_service python seed_graph.py --tenant-id 1 --department-id 1
+```
+
+## ۹. چکلیست قبل از Merge
 
 - [ ] تست‌های جدید برای رفتار جدید نوشته شده
 - [ ] `pytest` کامل سبز است
