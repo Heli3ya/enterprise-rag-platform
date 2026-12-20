@@ -45,7 +45,7 @@
 
 | Label | کلید محلی | معنای تجاری |
 |---|---|---|
-| `Entity` | `entity_id` | شخص،组织، شماره قرارداد یا هر موجودیت قابل استدلال |
+| `Entity` | `entity_id` | شخص، سازمان، شماره قرارداد یا هر موجودیت قابل استدلال |
 | `Document` | `document_id` | سند، معادل ردیف `documents.Document` |
 | `Chunk` | `chunk_id` | قطعهٔ قابل بازیابی معادل `DocumentChunk` |
 | `Community` | `community_id` | خوشهای از موجودیتها/اسناد برای خلاصهسازی |
