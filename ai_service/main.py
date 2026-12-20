@@ -10,6 +10,7 @@ import sentry_sdk
 from fastapi import Body, Depends, FastAPI, Header, HTTPException
 from fastapi.responses import FileResponse, StreamingResponse
 from pydantic import BaseModel, Field
+from starlette.concurrency import run_in_threadpool
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from db import get_db_connection, release_db_connection
@@ -17,8 +18,16 @@ from evaluation.config import EvalConfig
 from evaluation.dataset import DatasetError, dataset_summary, load_dataset
 from evaluation.jobs import EvaluationBusy, JobRegistry, build_request
 from evaluation.runner import EvaluationRunner
+from entity_resolution import as_payload, resolve_extraction
 from evaluation.scheduler import EvaluationScheduler
-from graph import close_graph, graph_health, start_graph
+from extraction import extract_batch
+from graph import (
+    cleanup_document_graph,
+    close_graph,
+    graph_health,
+    start_graph,
+    upsert_extracted_graph,
+)
 from llm_client import LLMClient
 
 
@@ -455,6 +464,34 @@ class RerankRequest(BaseModel):
     results: list[str] = Field(min_length=1, max_length=50)
 
 
+class GraphChunk(BaseModel):
+    chunk_id: int = Field(gt=0)
+    document_id: int = Field(gt=0)
+    text: str = Field(min_length=1, max_length=8000)
+
+
+class GraphExtractRequest(BaseModel):
+    tenant_id: int = Field(gt=0)
+    department_id: int = Field(gt=0)
+    chunks: list[GraphChunk] = Field(min_length=1, max_length=32)
+
+
+class GraphUpsertRequest(BaseModel):
+    tenant_id: int = Field(gt=0)
+    department_id: int = Field(gt=0)
+    document_id: int = Field(gt=0)
+    chunk_ids: list[int] = Field(default_factory=list)
+    entities: list[dict] = Field(default_factory=list, max_length=60)
+    relationships: list[dict] = Field(default_factory=list, max_length=120)
+
+
+class GraphCleanupRequest(BaseModel):
+    tenant_id: int = Field(gt=0)
+    department_id: int = Field(gt=0)
+    document_id: int = Field(gt=0)
+    chunk_ids: list[int] = Field(default_factory=list)
+
+
 class LLMRequest(BaseModel):
     prompt: str = Field(min_length=1)
     # Bounds the worst-case latency on CPU-only hosts. None keeps the
@@ -738,6 +775,103 @@ def rerank_results(
             for result, score in reranked
         ],
     }
+
+
+@app.post("/api/graph/extract/")
+async def graph_extract(
+    request: GraphExtractRequest,
+    _: None = Depends(require_internal_token),
+):
+    """Extract entities/edges from a bounded batch of chunks in one LLM call."""
+
+    def embed(names: list[str]) -> list[list[float]]:
+        model = models.get_embedding_model()
+
+        with inference_lock:
+            vectors = model.encode(
+                names,
+                batch_size=32,
+                show_progress_bar=False,
+                convert_to_numpy=True,
+            )
+
+        return vectors.tolist()
+
+    chunks = [
+        {
+            "chunk_id": item.chunk_id,
+            "document_id": item.document_id,
+            "text": item.text,
+        }
+        for item in request.chunks
+    ]
+
+    def extract_in_thread() -> dict:
+        # Both the LLM call and `model.encode` are blocking. Running them
+        # on the event loop freezes health checks and every other request
+        # for the whole generation (minutes on the local Ollama model),
+        # so the batch is executed in Starlette's worker threadpool.
+        result = extract_batch(
+            chunks,
+            lambda prompt, **kwargs: llm_client.generate_with_options(prompt, **kwargs),
+            timeout=LLM_TIMEOUT,
+        )
+        entities, relationships, keys = resolve_extraction(
+            result,
+            embed,
+            tenant_id=request.tenant_id,
+            department_id=request.department_id,
+        )
+        return as_payload(entities, relationships, keys)
+
+    try:
+        payload = await run_in_threadpool(extract_in_thread)
+
+    except ValueError as exc:
+        # A malformed LLM answer is an operational event, not a reason to
+        # fail the whole document. The Celery task simply records nothing.
+        print(f"[ai_service] graph extraction skipped: {exc}", flush=True)
+        payload = {"entities": [], "relationships": [], "error": str(exc)[:300]}
+
+    payload.update({
+        "tenant_id": request.tenant_id,
+        "department_id": request.department_id,
+        "document_id": request.chunks[0].document_id,
+        "chunk_ids": [item.chunk_id for item in request.chunks],
+    })
+    return payload
+
+
+@app.post("/api/graph/upsert/")
+async def graph_upsert(
+    request: GraphUpsertRequest,
+    _: None = Depends(require_internal_token),
+):
+    """Persist resolved entities and edges with tenant/department scope."""
+
+    return await upsert_extracted_graph(
+        tenant_id=request.tenant_id,
+        department_id=request.department_id,
+        document_id=request.document_id,
+        chunk_ids=request.chunk_ids,
+        entities=request.entities,
+        relationships=request.relationships,
+    )
+
+
+@app.post("/api/graph/cleanup/")
+async def graph_cleanup(
+    request: GraphCleanupRequest,
+    _: None = Depends(require_internal_token),
+):
+    """Remove one document's graph footprint and orphaned entities."""
+
+    return await cleanup_document_graph(
+        tenant_id=request.tenant_id,
+        department_id=request.department_id,
+        document_id=request.document_id,
+        chunk_ids=request.chunk_ids,
+    )
 
 
 @app.post("/api/llm/")

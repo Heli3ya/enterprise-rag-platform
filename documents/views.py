@@ -35,7 +35,7 @@ from .serializers import (
     ChunkDetailSerializer,
 )
 from .filetypes import effective_file_type
-from .tasks import process_document
+from .tasks import cleanup_document_graph_task, process_document
 from .versioning import (
     ARCHIVED_STATUS,
     VersionConflict,
@@ -228,10 +228,32 @@ class DocumentDeleteView(generics.DestroyAPIView):
         return document
 
     def perform_destroy(self, instance):
+        # Capture the graph scope before the rows disappear. The graph
+        # cleanup is queued after commit so the request never waits for
+        # the AI service, and so a rolled-back delete leaves the graph
+        # untouched.
+        tenant_id = instance.tenant_id
+        department_id = instance.department_id
+        document_id = instance.id
+        chunk_ids = list(
+            DocumentChunk.objects
+            .filter(document_id=instance.id)
+            .values_list("id", flat=True)
+        )
+
         # The whole chain, not just the row that was clicked: the
         # archived versions are hidden from the list, so leaving them
         # behind would leave files nobody can ever delete.
         delete_chain(instance)
+
+        transaction.on_commit(
+            lambda: cleanup_document_graph_task.delay(
+                tenant_id,
+                department_id,
+                document_id,
+                chunk_ids,
+            )
+        )
         create_audit_log(self.request.user, "DELETE")
 
 

@@ -2,7 +2,12 @@ import logging
 from celery import shared_task
 from django.db import transaction
 
-from api.services import generate_embeddings
+from api.services import (
+    cleanup_graph_document,
+    extract_graph_entities,
+    generate_embeddings,
+    upsert_graph_entities,
+)
 
 from .models import Document, DocumentChunk, Embedding
 from .chunking import chunk_text
@@ -19,6 +24,9 @@ from .versioning import ARCHIVED_STATUS
 
 logger = logging.getLogger(__name__)
 EMBEDDING_BATCH_SIZE = 16
+# One LLM call per batch of chunks: small enough to stay under the model's
+# context window, large enough not to pay a round-trip per chunk.
+GRAPH_EXTRACT_BATCH_SIZE = 16
 
 
 @shared_task(
@@ -307,12 +315,126 @@ def generate_embedding_batch(document_id: int, chunk_ids: list[int]):
                     )
                 )
 
+            # Graph extraction is a projection of the indexed text, so it
+            # starts only after every chunk has a vector. It never blocks
+            # the embedding worker's response.
+            active_chunk_ids = list(
+                DocumentChunk.objects.filter(
+                    document_id=document_id,
+                    is_active=True,
+                ).values_list("id", flat=True)
+            )
+            transaction.on_commit(
+                lambda: extract_document_graph.delay(
+                    document_id,
+                    active_chunk_ids,
+                )
+            )
+
     return {
         "document_id": document_id,
         "chunks_processed": len(chunks),
         "dimension": dimension,
         "status": document.status,
     }
+
+
+@shared_task(
+    name="documents.extract_document_graph",
+    autoretry_for=(Exception,),
+    # A short AI-service restart used to burn all three retries in
+    # seconds. A slower curve keeps the task alive across a deploy.
+    retry_backoff=5,
+    retry_backoff_max=300,
+    retry_kwargs={"max_retries": 6},
+)
+def extract_document_graph(document_id: int, chunk_ids: list[int]):
+    """
+    Project indexed chunks into the graph without blocking the request path.
+
+    One botched LLM answer is recorded and skipped, not retried forever:
+    the deterministic normalisation and upsert are still called for the
+    remaining batches.
+    """
+
+    document = (
+        Document.objects
+        .filter(id=document_id)
+        .values("tenant_id", "department_id", "status")
+        .first()
+    )
+
+    if document is None or document["status"] == ARCHIVED_STATUS:
+        return {"document_id": document_id, "skipped": "archived_or_missing"}
+
+    chunks = list(
+        DocumentChunk.objects.filter(
+            id__in=chunk_ids,
+            document_id=document_id,
+            is_active=True,
+        ).order_by("chunk_index")
+    )
+
+    if not chunks:
+        return {"document_id": document_id, "chunks": 0}
+
+    entities = 0
+    relationships = 0
+    errors = []
+
+    for start in range(0, len(chunks), GRAPH_EXTRACT_BATCH_SIZE):
+        batch = chunks[start:start + GRAPH_EXTRACT_BATCH_SIZE]
+        payload = extract_graph_entities(
+            [
+                {
+                    "chunk_id": chunk.id,
+                    "document_id": document_id,
+                    "text": chunk.content,
+                }
+                for chunk in batch
+            ],
+            tenant_id=document["tenant_id"],
+            department_id=document["department_id"],
+        )
+
+        if payload.get("error"):
+            errors.append(str(payload["error"])[:200])
+            continue
+
+        written = upsert_graph_entities(payload)
+        entities += written.get("entities_written", 0)
+        relationships += written.get("relationships_written", 0)
+
+    return {
+        "document_id": document_id,
+        "chunks": len(chunks),
+        "entities_written": entities,
+        "relationships_written": relationships,
+        "errors": errors,
+    }
+
+
+@shared_task(
+    name="documents.cleanup_document_graph",
+    autoretry_for=(Exception,),
+    retry_backoff=5,
+    retry_backoff_max=300,
+    retry_kwargs={"max_retries": 6},
+)
+def cleanup_document_graph_task(
+    tenant_id: int,
+    department_id: int,
+    document_id: int,
+    chunk_ids: list[int] | None = None,
+):
+    """Delete a document's graph projection, including orphaned entities."""
+
+    return cleanup_graph_document(
+        tenant_id=tenant_id,
+        department_id=department_id,
+        document_id=document_id,
+        chunk_ids=chunk_ids or [],
+    )
 
 
 @shared_task(
@@ -377,5 +499,40 @@ def cleanup_superseded_document(document_id: int):
         summary["chunks_tombstoned"],
         summary["embeddings_deleted"],
     )
+
+    # The graph is a projection of the searchable text, so it is purged
+    # on the same trigger and only after the replacement is usable. The
+    # AI service deletes orphaned entities but keeps nodes still shared
+    # with a live document.
+    for result in summary.get("results", []):
+        old_id = result.get("document_id")
+
+        if not old_id or result.get("skipped"):
+            continue
+
+        old = (
+            Document.objects
+            .filter(id=old_id)
+            .values("tenant_id", "department_id")
+            .first()
+        )
+
+        if old is None:
+            continue
+
+        old_chunk_ids = list(
+            DocumentChunk.objects
+            .filter(document_id=old_id)
+            .values_list("id", flat=True)
+        )
+
+        transaction.on_commit(
+            lambda tenant=old["tenant_id"], dept=old["department_id"],
+            doc=old_id, chunks=old_chunk_ids: (
+                cleanup_document_graph_task.delay(
+                    tenant, dept, doc, chunks
+                )
+            )
+        )
 
     return summary

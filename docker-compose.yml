@@ -114,6 +114,9 @@ services:
       AI_TORCH_THREADS: ${AI_TORCH_THREADS:-2}
       AI_MODEL_LOAD_TIMEOUT: ${AI_MODEL_LOAD_TIMEOUT:-180}
       AI_LLM_TIMEOUT: ${AI_LLM_TIMEOUT:-300}
+      # Cap on generated tokens for one graph-extraction batch. Lower it
+      # on small local models to keep the Celery queue moving.
+      AI_GRAPH_EXTRACT_MAX_TOKENS: ${AI_GRAPH_EXTRACT_MAX_TOKENS:-1800}
       OMP_NUM_THREADS: ${AI_TORCH_THREADS:-2}
       TOKENIZERS_PARALLELISM: "false"
       # RAG evaluation. Scheduling is off unless AI_EVAL_SCHEDULE_HOURS > 0.
