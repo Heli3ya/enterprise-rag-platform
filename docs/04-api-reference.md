@@ -864,7 +864,7 @@ curl -X POST http://127.0.0.1:8000/api/chat/feedback/ \
 
 | متد | مسیر | بدنه | پاسخ |
 |---|---|---|---|
-| GET | `/health` | — | `{"status":"ok"}` |
+| GET | `/health`, `/health/` | — | `{"status":"ok","ready":true,"models":{...},"graph":{"status":"connected","connected":true}}` |
 | GET | `/api/db/test/` | — | وضعیت اتصال دیتابیس |
 | POST | `/api/embed/` | `{"texts":["..."]}` | `{"embeddings":[[...]],"dimension":384}` |
 | POST | `/api/vector-search/` | `{"query":"...","tenant_id":1,"allowed_department_ids":[1],"limit":5}` | لیست نتایج با `distance` |

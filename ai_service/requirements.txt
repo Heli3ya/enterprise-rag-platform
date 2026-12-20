@@ -6,3 +6,5 @@ python-dotenv
 sentry-sdk
 psycopg2-binary
 requests
+# Async driver for the tenant-scoped Knowledge Graph (GraphRAG layer).
+neo4j==5.28.1

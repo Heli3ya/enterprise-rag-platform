@@ -18,6 +18,7 @@ from evaluation.dataset import DatasetError, dataset_summary, load_dataset
 from evaluation.jobs import EvaluationBusy, JobRegistry, build_request
 from evaluation.runner import EvaluationRunner
 from evaluation.scheduler import EvaluationScheduler
+from graph import close_graph, graph_health, start_graph
 from llm_client import LLMClient
 
 
@@ -63,7 +64,8 @@ if SENTRY_FASTAPI_DSN:
     sentry_sdk.init(
         dsn=SENTRY_FASTAPI_DSN,
         environment=os.getenv("SENTRY_ENVIRONMENT", "development"),
-        send_default_pii=False,
+        # `send_default_pii` was dropped in sentry-sdk 3.x; the safe value
+        # (False) is already the library default in both 2.x and 3.x.
         traces_sample_rate=0.1,
         before_send=_before_send,
     )
@@ -145,6 +147,13 @@ async def lifespan(_app):
         print(f"[ai_service] evaluation scheduler failed to start: {exc}",
               flush=True)
 
+    # The graph pool is opened here and reused for the process lifetime.
+    # A graph outage is reported by /health but never stops inference.
+    try:
+        await start_graph()
+    except Exception as exc:  # pragma: no cover - startup safety
+        print(f"[ai_service] graph driver not ready: {exc}", flush=True)
+
     # Warm the LLM in the background so /health still answers instantly.
     threading.Thread(
         target=_warm_up_llm,
@@ -159,6 +168,7 @@ async def lifespan(_app):
             eval_scheduler.stop()
         except Exception:  # pragma: no cover - shutdown safety
             pass
+        await close_graph()
 
 
 app = FastAPI(
@@ -469,12 +479,15 @@ def encode_query_cached(query: str) -> tuple[float, ...]:
 
 
 @app.get("/health")
-def health_check():
+@app.get("/health/")
+async def health_check():
     """
-    Liveness probe.
+    Liveness probe with the graph connection state.
 
     Always answers as long as the process is alive, even while the
-    models are still loading in the background.
+    models are still loading or the graph is temporarily unreachable.
+    The graph field is informational: a graph outage must not make the
+    whole AI service look dead to Docker.
     """
 
     status = models.status()
@@ -483,6 +496,7 @@ def health_check():
         "status": "ok",
         "ready": models.is_ready,
         "models": status,
+        "graph": await graph_health(),
     }
 
 
