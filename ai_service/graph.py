@@ -372,3 +372,225 @@ async def seed_sample_graph(tenant_id: int, department_id: int) -> dict[str, Any
         "foreign_tenant_visible_nodes": foreign_total,
         "isolated": foreign_total == 0,
     }
+
+
+# ---------------------------------------------------------------------------
+# Extraction pipeline writes: provenance and lifecycle-aware cleanup
+# ---------------------------------------------------------------------------
+
+_schema_ready = False
+
+
+async def ensure_schema_once() -> None:
+    """Apply DDL once per process; every later call is a cheap local check."""
+
+    global _schema_ready
+
+    if not _schema_ready:
+        await apply_schema()
+        _schema_ready = True
+
+
+async def upsert_extracted_graph(
+    *,
+    tenant_id: int,
+    department_id: int,
+    document_id: int,
+    chunk_ids: list[int],
+    entities: list[dict[str, Any]],
+    relationships: list[dict[str, Any]],
+) -> dict[str, Any]:
+    """
+    Persist resolved entities and their edges with document provenance.
+
+    ``document_ids`` on a node is the lifecycle handle: when a version is
+    archived or deleted, the worker removes that one id and only deletes
+    the node if no live document still references it.
+    """
+
+    params = scope_params(tenant_id, department_id)
+    if document_id <= 0:
+        raise GraphScopeError("document_id must be positive")
+
+    driver = _driver or await start_graph()
+    await ensure_schema_once()
+
+    keys: dict[str, str] = {}
+
+    for entity in entities:
+        node_key = entity.get("node_key")
+        name = entity.get("name")
+        kind = entity.get("type")
+
+        if not isinstance(node_key, str) or not node_key:
+            raise GraphScopeError("entity node_key is required")
+        if not isinstance(kind, str) or not kind.isalnum():
+            raise GraphScopeError(f"invalid entity type: {kind}")
+        if not isinstance(name, str) or not name:
+            raise GraphScopeError("entity name is required")
+
+        # Extracted business types (Contract, Person, ...) are stored as a
+        # property on the generic `Entity` label. The four graph labels stay
+        # stable, so the schema and its constraints never need a migration
+        # when a new business type is introduced.
+        query = (
+            "MERGE (n:Entity {"
+            "tenant_id: $tenant_id, department_id: $department_id, "
+            "entity_id: $node_key"
+            "}) "
+            "SET n.name = $name, n.entity_type = $kind, "
+            "n.description = $description, n.aliases = $aliases, "
+            "n.document_ids = CASE WHEN $document_id IN coalesce(n.document_ids, []) "
+            "THEN coalesce(n.document_ids, []) "
+            "ELSE coalesce(n.document_ids, []) + $document_id END, "
+            "n.chunk_ids = CASE WHEN $chunk_id IN coalesce(n.chunk_ids, []) "
+            "THEN coalesce(n.chunk_ids, []) "
+            "ELSE coalesce(n.chunk_ids, []) + $chunk_id END, "
+            "n.updated_at = datetime()"
+        )
+
+        await driver.execute_query(
+            query,
+            dict(
+                params,
+                node_key=node_key,
+                name=name,
+                kind=kind,
+                description=str(entity.get("description", ""))[:500],
+                aliases=list(entity.get("aliases", []))[:20],
+                document_id=document_id,
+                chunk_id=chunk_ids[0] if chunk_ids else 0,
+            ),
+        )
+        keys[name] = node_key
+
+    edge_count = 0
+
+    for relation in relationships:
+        kind = relation.get("type")
+        if kind not in RELATIONSHIP_TYPES:
+            raise GraphScopeError(f"unknown relationship type: {kind}")
+
+        source_key = keys.get(relation.get("source"))
+        target_key = keys.get(relation.get("target"))
+
+        if not source_key or not target_key:
+            continue
+
+        query = (
+            "MATCH (a {tenant_id: $tenant_id, department_id: $department_id, "
+            "entity_id: $source_key}) "
+            "MATCH (b {tenant_id: $tenant_id, department_id: $department_id, "
+            "entity_id: $target_key}) "
+            f"MERGE (a)-[r:{kind} {{"
+            "tenant_id: $tenant_id, department_id: $department_id, "
+            "document_id: $document_id"
+            "}]->(b) "
+            "SET r.weight = $weight, r.updated_at = datetime()"
+        )
+
+        await driver.execute_query(
+            query,
+            dict(
+                params,
+                source_key=source_key,
+                target_key=target_key,
+                document_id=document_id,
+                weight=float(relation.get("weight", 0.0)),
+            ),
+        )
+        edge_count += 1
+
+    return {
+        "tenant_id": tenant_id,
+        "department_id": department_id,
+        "document_id": document_id,
+        "entities_written": len(entities),
+        "relationships_written": edge_count,
+    }
+
+
+async def cleanup_document_graph(
+    *,
+    tenant_id: int,
+    department_id: int,
+    document_id: int,
+    chunk_ids: list[int] | None = None,
+) -> dict[str, Any]:
+    """
+    Remove one document's graph footprint without deleting shared entities.
+
+    The graph is a projection of live documents. A node is kept as long as
+    at least one other document still references it; orphaned nodes and
+    every edge attached to them disappear in the same transaction.
+    """
+
+    params = scope_params(tenant_id, department_id)
+    if document_id <= 0:
+        raise GraphScopeError("document_id must be positive")
+
+    driver = _driver or await start_graph()
+    await ensure_schema_once()
+
+    detached, _summary, _keys = await driver.execute_query(
+        "MATCH (n) "
+        "WHERE n.tenant_id = $tenant_id AND n.department_id = $department_id "
+        "AND $document_id IN coalesce(n.document_ids, []) "
+        "SET n.document_ids = [id IN n.document_ids WHERE id <> $document_id], "
+        "    n.chunk_ids = [id IN coalesce(n.chunk_ids, []) "
+        "                  WHERE NOT id IN $chunk_ids], "
+        "    n.updated_at = datetime() "
+        "RETURN count(n) AS total",
+        dict(params, document_id=document_id, chunk_ids=list(chunk_ids or [])),
+    )
+
+    # Edges carry their own document_id. Removing only orphan nodes would
+    # leave a deleted (or archived) version's edges alive whenever both
+    # endpoints are still referenced by a newer version.
+    edges, _summary, _keys = await driver.execute_query(
+        "MATCH ()-[r]->() "
+        "WHERE r.tenant_id = $tenant_id AND r.department_id = $department_id "
+        "AND r.document_id = $document_id "
+        "DELETE r "
+        "RETURN count(r) AS total",
+        dict(params, document_id=document_id),
+    )
+
+    orphans, _summary, _keys = await driver.execute_query(
+        "MATCH (n) "
+        "WHERE n.tenant_id = $tenant_id AND n.department_id = $department_id "
+        "AND NOT n:Chunk AND NOT n:Document "
+        "AND size(coalesce(n.document_ids, [])) = 0 "
+        "DETACH DELETE n "
+        "RETURN count(n) AS total",
+        params,
+    )
+
+    chunks, _summary, _keys = await driver.execute_query(
+        "MATCH (c:Chunk) "
+        "WHERE c.tenant_id = $tenant_id AND c.department_id = $department_id "
+        "AND c.document_id = $document_id "
+        "DETACH DELETE c "
+        "RETURN count(c) AS total",
+        dict(params, document_id=document_id),
+    )
+
+    documents, _summary, _keys = await driver.execute_query(
+        "MATCH (d:Document) "
+        "WHERE d.tenant_id = $tenant_id AND d.department_id = $department_id "
+        "AND d.document_id = $document_id "
+        "DETACH DELETE d "
+        "RETURN count(d) AS total",
+        dict(params, document_id=document_id),
+    )
+
+    return {
+        "tenant_id": tenant_id,
+        "department_id": department_id,
+        "document_id": document_id,
+        "nodes_detached": detached[0]["total"] if detached else 0,
+        "relationships_deleted": edges[0]["total"] if edges else 0,
+        "orphans_deleted": orphans[0]["total"] if orphans else 0,
+        "chunks_deleted": chunks[0]["total"] if chunks else 0,
+        "documents_deleted": documents[0]["total"] if documents else 0,
+    }

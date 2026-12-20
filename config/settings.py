@@ -309,6 +309,19 @@ LOGGING = {
 
 
 # Sentry
+# Sentry's HTTP transport reads proxy variables directly. Some Windows
+# shells expose them as `host:port` without a scheme, and urllib3 then
+# raises ProxySchemeUnknown before Django finishes loading settings.
+# Normalising the value here keeps both the app and local test runs
+# working without requiring every developer to clean their environment.
+for _proxy_var in (
+    "HTTP_PROXY", "HTTPS_PROXY", "ALL_PROXY",
+    "http_proxy", "https_proxy", "all_proxy",
+):
+    _proxy_value = os.getenv(_proxy_var, "").strip()
+    if _proxy_value and "://" not in _proxy_value:
+        os.environ[_proxy_var] = f"http://{_proxy_value}"
+
 SENTRY_DSN = os.getenv("SENTRY_DSN", "").strip()
 
 if SENTRY_DSN:

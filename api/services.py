@@ -205,6 +205,46 @@ def generate_embeddings(texts):
     return data["embeddings"], data["dimension"]
 
 
+def extract_graph_entities(chunks, *, tenant_id, department_id):
+    """Extract a batch of chunks in one internal LLM call."""
+
+    response = ai_service_post(
+        "/api/graph/extract/",
+        json={
+            "tenant_id": int(tenant_id),
+            "department_id": int(department_id),
+            "chunks": chunks,
+        },
+        read_timeout=getattr(settings, "AI_SERVICE_LLM_READ_TIMEOUT", 600),
+    )
+    return response.json()
+
+
+def upsert_graph_entities(payload):
+    """Write resolved entities and edges into the tenant-scoped graph."""
+
+    return ai_service_post(
+        "/api/graph/upsert/",
+        json=payload,
+    ).json()
+
+
+def cleanup_graph_document(
+    *, tenant_id, department_id, document_id, chunk_ids=None
+):
+    """Remove one document's graph footprint and orphaned entities."""
+
+    return ai_service_post(
+        "/api/graph/cleanup/",
+        json={
+            "tenant_id": int(tenant_id),
+            "department_id": int(department_id),
+            "document_id": int(document_id),
+            "chunk_ids": [int(item) for item in (chunk_ids or [])],
+        },
+    ).json()
+
+
 def generate_query_embedding(query):
     response = ai_service_post(
         "/api/embed/",

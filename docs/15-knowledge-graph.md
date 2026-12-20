@@ -118,3 +118,82 @@ cd C:\Users\heliya\enterprise-rag-platform\ai_service; python -m unittest -v tes
 - وجود فیلدهای اجباری در سطح سرور تنها در نسخهٔ Enterprise قابل اعمال است؛ در Community، `validate_scope()` و `MERGE` با کلید ترکیبی، اجباری بودن را در لایه برنامه تضمین میکنند.
 - GraphRAG هنوز در مسیر پاسخ RAG استفاده نمیشود؛ این تسک صرفاً زیرساخت و اسکیماست.
 - مصرف حافظهٔ Neo4j ثابت است (حدود ۵۰۰ مگابایت تنظیمشده) حتی وقتی گراف خالی است؛ در محیطهای خیلی کوچک `NEO4J_ENABLED=0` آن را خاموش میکند و بقیهٔ پلتفرم سالم میماند.
+
+## ۱۰. استخراج موجودیت و رابطه (Entity & Relationship Extraction)
+
+### ساب تسک ۱ — Prompt ساختاریافته و اعتبارسنجی
+
+`ai_service/extraction.py` یک JSON Schema سختگیرانه را در prompt قرار میدهد: موجودیتها فقط از نه نوع مجاز (Contract، Amendment، LegalClause، Person، Equipment، Department، Organization، Date، Amount) و روابط فقط از سه نوع `MENTIONS` / `RELATED_TO` / `BELONGS_TO` هستند. مدل موظف است نامها را دقیقاً همانطور که در متن آمدهاند برگرداند، طرفین رابطه حتماً در لیست موجودیتها باشند و وزن بین صفر و یک باشد. خروجی LLM بهعنوان ورودی غیرقابلاعتماد در نظر گرفته میشود:هم JSON داخل کدفنس و هم JSON ساده پذیرفته میشوند، ولی نوعها، طولها و محدودهها قبل از نوشتن در گراف بررسی میشوند. یک فراخوانی LLM برای کل دسته (تا ۱۶ چانک در پایپلاین) انجام میشود، نه یک فراخوانی بهازای هر چانک.
+
+### ساب تسک ۲ — Endpoint دستهای در FastAPI
+
+`POST /api/graph/extract/` با توکن داخلی محافظت میشود، حداکثر ۳۲ چانک در هر درخواست میپذیرد و در یک فراخوانی LLM استخراج + حل موجودیت را انجام میدهد. `POST /api/graph/upsert/` و `POST /api/graph/cleanup/` نوشتن و پاکسازی گراف را جدا میکنند تا منطق چرخه حیات سمت Django بماند. اگر LLM پاسخ نامعتبر بدهد، خطا ثبت شده و پایپلاین بقیه دستهها را ادامه میدهد؛ یک پاسخ بد باعث شکست کل سند نمیشود.
+
+### ساب تسک ۳ — نرمالسازی فارسی و حل موجودیت
+
+`ai_service/entity_resolution.py` قبل از مقایسه، نیمفاصلهها را حذف میکند، `ی/ک` عربی را به معادل فارسی تبدیل میکند، ارقام عربی/فارسی را به ASCII میبرد و متن را NFKC میکند. کلید موجودیت شامل `tenant_id`، `department_id` و نوع موجودیت است، بنابراین موجودیت همنام در دو دپارتمان ادغام نمیشود. موجودیتهای نزدیک با شباهت کسینوسی آستانهٔ `AI_GRAPH_ENTITY_THRESHOLD` (پیشفرض ۰٫۹۲) ادغام میشوند، نام دوم بهعنوان `aliases` نگهداری و طرفین روابط به نام canonical بازنگاشته میشوند.
+
+### ساب تسک ۴ — اتصال به چرخه حیات Celery
+
+استخراج فقط بعد از آنکه آخرین چانک وکتور گرفت و وضعیت سند `Indexed` شد، صفبندی میشود (`extract_document_graph`). بایگانی یک نسخه یا حذف سند، `cleanup_document_graph_task` را بعد از commit صفبندی میکند. پاکسازی، تنها `document_id` مربوطه را از لیست ارجاع گرهها برمیدارد؛ گرهای که هنوز سند زندهای آن را ارجاع میدهد نگه داشته میشود، گرهای یتیم و یالهای متعلق به همان سند حذف میشوند. یالها چون `document_id` خود را دارند، صریحاً پاک میشوند تا نسخهٔ بایگانی شده یال باقی نگذارد.
+
+### تستهای جداگانه
+
+```powershell
+# ساب تسک ۱
+cd C:\Users\heliya\enterprise-rag-platform\ai_service; python -m unittest -v test_extraction_prompt
+
+# ساب تسک ۲
+cd C:\Users\heliya\enterprise-rag-platform\ai_service; python -m unittest -v test_graph_extract_endpoint
+
+# ساب تسک ۳
+cd C:\Users\heliya\enterprise-rag-platform\ai_service; python -m unittest -v test_entity_resolution
+
+# ساب تسک ۴ — نوشتن/پاکسازی گراف
+cd C:\Users\heliya\enterprise-rag-platform\ai_service; python -m unittest -v test_graph_extraction_write
+
+# ساب تسک ۴ — چرخه حیات Django/Celery
+cd C:\Users\heliya\enterprise-rag-platform; .\venv\Scripts\python.exe -m pytest -q tests/test_graph_extraction_pipeline.py
+```
+
+تستهای FastAPI نیازی به Neo4j یا LLM ندارند و درایور با جایگزین آزمایشی شبیهسازی میشود. تست چرخه حیات Django از `venv` محلی اجرا میشود (تصویر django شامل pytest نیست) و صفبندیها را با mock بررسی میکند. نتیجهٔ اجرا: ۶ + ۴ + ۶ + ۴ تست FastAPI و ۵ تست چرخه حیات، همگی سبز شدند.
+اگر در ترمینال ویندوز متغیر proxy بدون scheme (مثل `127.0.0.1:60976`) تنظیم شده باشد، `config/settings.py` آنرا قبل از مقداردهی Sentry به `http://...` نرمال میکند؛ در غیر اینصورت urllib3 با `ProxySchemeUnknown` مانع بارگذاری تنظیمات میشد.
+
+## ۱۱. سناریوی تست عملی قابلتکرار در پلتفرم
+
+پیشنیاز: استک بالا باشد (`GET http://127.0.0.1:8001/health` → `ready: true`, `graph.connected: true`) و Neo4j Browser روی `http://127.0.0.1:7474` باز شود. دو فایل نمونه در `C:\tmp\graph-proof\contract.txt` و `C:\tmp\graph-proof\report.txt` قرار دارند.
+
+1. با کاربر آزمایشی وارد شو و دو فارسیبالا را بهعنوان دو سند جداگانه آپلود کن (هر دو متن شامل `قرارداد BR-2026-118`، `شرکت فناوری آریا`، `دپارتمان منابع انسانی` و `سارا احمدی`اند).
+2. صبر کن تا وضعیت هر دو سند `Indexed` شود. در لاگ worker تسک `documents.extract_document_graph` را میبینی. با مدل محلی کوچک، استخراج هر سند چند دقیقه طول میکشد؛ سقف خروجی از `AI_GRAPH_EXTRACT_MAX_TOKENS` قابلتنظیم است.
+3. در Neo4j Browser بپرس:
+   ```cypher
+   MATCH (n:Entity)
+   WHERE any(d IN coalesce(n.document_ids, []) WHERE d IN [ID1, ID2])
+   RETURN n.name, n.entity_type, n.document_ids;
+   ```
+   چهار موجودیت مشترک با هردو `document_id` برگردانده میشود. یالها را هم ببین:
+   ```cypher
+   MATCH (a)-[r]->(b) WHERE r.document_id IN [ID1, ID2]
+   RETURN a.name, type(r), b.name, r.document_id;
+   ```
+4. یک سند را از رابط کاربری حذف کن و همان پرسوجوها را تکرار کن: یالهای آن سند حذف شدهاند، ولی گرهها باقیاند چون سند دوم هنوز آنها را ارجاع میدهد.
+5. سند دوم را هم حذف کن. خروجی این پرسوجو صفر است:
+   ```cypher
+   MATCH (n:Entity) WHERE size(coalesce(n.document_ids, [])) = 0 RETURN count(n);
+   MATCH ()-[r]->() WHERE r.document_id IN [ID1, ID2] RETURN count(r);
+   ```
+   در لاگ worker، `cleanup_document_graph` با مقادیر `relationships_deleted` و `orphans_deleted` ثبت میشود.
+
+### اثبات عملی روی استک زنده
+
+دو سند فارسی مرتبط (`قرارداد BR-2026-118`، `شرکت فناوری آریا`، `دپارتمان منابع انسانی`، `سارا احمدی`) از طریق API آپلود شدند (id های ۹۰ و ۹۱). بعد از indexing، چهار موجودیت مشترک با `document_ids = [90, 91]` و پنج یال بهازای هر سند در Neo4j ثبت شد. حذف سند ۹۰ از طریق API باعث شد پنج یال آن پاک شود، ولی چهار گره باقی بمانند (`[91]`) چون سند زندهٔ دیگری هنوز آنها را ارجاع میداد. حذف سند ۹۱ هم چهار گره را جدا کرد، پنج یال باقیمانده را حذف و چهار گره یتیم را `DETACH DELETE` کرد؛ خروجی نهایی `leftover_nodes: 0` و `leftover_edges: 0` بود. تمام نوشتها با `tenant_id=1` و `department_id=2` Scope داشتند.
+
+### مشکلات کشفشده در اثبات عملی و رفع آنها
+
+سه خطایی که Sentry در حین اثبات عملی ثبت کرد، همگی ریشهیابی و برطرف شدند:
+
+1. `CypherSyntaxError` در `/api/graph/upsert/`: الگوی `MERGE (a)-[r:X {{...}}]->(b)` بهعلت آکولاد اضافی ناشی از f-string، یالها را نمینوشت. به `}]` اصلاح شد و تستی با `assertNotIn("}}", query)` از بازگشت آن جلوگیری میکند.
+2. `CypherSyntaxError` در `/api/graph/cleanup/`: عبارت `WHERE id NOT IN $chunk_ids` در Cypher معتبر نیست؛ به `WHERE NOT id IN $chunk_ids` تغییر یافت و در تست پوشش داده شد.
+3. `ClientError: Expected parameter(s): document_id`: پرسوجای حذف یالها پارامتر Scope را بدون `document_id` ارسال میکرد؛ اصلاح و در تست پوشش داده شد.
+
+همچنین مشخص شد فراخوانی مسدودکننده LLM داخل endpoint ناهمگام، حلقهٔ رویداد FastAPI را برای چند دقیقه متوقف میکند؛ استخراج به `run_in_threadpool` منتقل شد تا `/health` و سایر endpointها در طول LLM زنده بمانند. برای ریستارت AI service، فاصلهٔ retry تسکهای Celery از ۱ ثانیه به ۵–۳۰۰ ثانیه و تعداد retry به ۶ افزایش یافت تا یک ریستارت کوتاه باعث ازدسترفتن تسک نشود. سقف خروجی LLM هم از طریق `AI_GRAPH_EXTRACT_MAX_TOKENS` (پیشفرض ۱۸۰۰) قابلتنظیم شد تا مدلهای کوچک محلی صف worker را طولانی نگه ندارند.
