@@ -237,6 +237,26 @@ CELERY_RESULT_BACKEND = os.getenv(
     "redis://127.0.0.1:6379/0",
 )
 
+# Community detection / summarisation. The static schedule keeps local
+# runs working without the optional django-celery-beat package; when the
+# package is installed (production image) the DB-backed scheduler takes
+# over and the periodic task is registered by `setup_community_beat`.
+COMMUNITY_REBUILD_MINUTES = int(os.getenv("COMMUNITY_REBUILD_MINUTES", "60"))
+CELERY_BEAT_SCHEDULE = {
+    "schedule-community-rebuilds": {
+        "task": "documents.schedule_community_rebuilds",
+        "schedule": timedelta(minutes=COMMUNITY_REBUILD_MINUTES),
+    },
+}
+
+try:
+    import django_celery_beat  # noqa: F401
+except ImportError:
+    pass
+else:
+    INSTALLED_APPS.append("django_celery_beat")
+    CELERY_BEAT_SCHEDULER = "django_celery_beat.schedulers:DatabaseScheduler"
+
 
 # AI service
 AI_SERVICE_URL = os.getenv(

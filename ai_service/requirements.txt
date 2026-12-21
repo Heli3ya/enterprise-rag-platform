@@ -8,3 +8,6 @@ psycopg2-binary
 requests
 # Async driver for the tenant-scoped Knowledge Graph (GraphRAG layer).
 neo4j==5.28.1
+# Pinned explicitly: community detection uses a fixed-seed Louvain
+# implementation and the pin keeps container/test resolution identical.
+networkx==3.7

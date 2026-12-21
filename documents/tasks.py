@@ -1,15 +1,24 @@
+import hashlib
 import logging
 from celery import shared_task
 from django.db import transaction
+from django.utils import timezone
 
 from api.services import (
     cleanup_graph_document,
     extract_graph_entities,
     generate_embeddings,
+    rebuild_department_communities as rebuild_department_communities_api,
     upsert_graph_entities,
 )
 
-from .models import Document, DocumentChunk, Embedding
+from .models import (
+    Document,
+    DocumentChunk,
+    Embedding,
+    GraphCommunityRebuildState,
+    GraphCommunitySummary,
+)
 from .chunking import chunk_text
 from .cleanup import purge_superseded_versions
 from .extractors.pdf import extract_pdf_text
@@ -536,3 +545,154 @@ def cleanup_superseded_document(document_id: int):
         )
 
     return summary
+
+
+def community_source_signature(tenant_id: int, department_id: int) -> str:
+    """Hash the live document set of one scope; any version change moves it."""
+
+    rows = list(
+        Document.objects
+        .filter(
+            tenant_id=tenant_id,
+            department_id=department_id,
+            status="Indexed",
+        )
+        .order_by("id")
+        .values_list("id", "purged_at")
+    )
+    payload = "|".join(
+        f"{doc_id}:{purged.isoformat() if purged else ''}"
+        for doc_id, purged in rows
+    )
+    return hashlib.sha256(payload.encode("utf-8")).hexdigest()[:64]
+
+
+@shared_task(
+    name="documents.rebuild_department_communities",
+    autoretry_for=(Exception,),
+    retry_backoff=5,
+    retry_backoff_max=300,
+    retry_kwargs={"max_retries": 6},
+)
+def rebuild_department_communities(tenant_id: int, department_id: int):
+    """Write one department's detected communities and vectors to PostgreSQL."""
+
+    tenant_id, department_id = int(tenant_id), int(department_id)
+    if tenant_id <= 0 or department_id <= 0:
+        raise ValueError("tenant_id and department_id must be positive")
+
+    signature = community_source_signature(tenant_id, department_id)
+    result = rebuild_department_communities_api(
+        tenant_id=tenant_id,
+        department_id=department_id,
+    )
+    hierarchy = result.get("hierarchy") or {}
+    summaries = result.get("summaries") or []
+
+    metadata = {
+        community["community_id"]: community
+        for level in hierarchy.get("levels", [])
+        for community in level
+    }
+
+    kept: set[str] = set()
+    written = 0
+
+    with transaction.atomic():
+        for row in summaries:
+            community_id = row.get("community_id")
+            vector = row.get("embedding") or []
+
+            if not community_id or len(vector) != 384:
+                continue
+
+            info = metadata.get(community_id, {})
+            GraphCommunitySummary.objects.update_or_create(
+                tenant_id=tenant_id,
+                department_id=department_id,
+                community_id=community_id,
+                defaults={
+                    "level": int(info.get("level", 0)),
+                    "parent_community_id": str(info.get("parent_id", "") or ""),
+                    "title": str(row.get("title", ""))[:255],
+                    "summary_fa": str(row.get("summary_fa", "")),
+                    "summary_en": str(row.get("summary_en", "")),
+                    "key_points": list(row.get("key_points", []))[:5],
+                    "source_documents": [
+                        int(item) for item in row.get("source_documents", [])
+                    ],
+                    "entity_count": int(info.get("size", 0)),
+                    "score": float(info.get("score", 0.0)),
+                    "summary_vector": [float(value) for value in vector],
+                    "source_signature": signature,
+                },
+            )
+            kept.add(community_id)
+            written += 1
+
+        GraphCommunitySummary.objects.filter(
+            tenant_id=tenant_id,
+            department_id=department_id,
+        ).exclude(community_id__in=kept).delete()
+
+        state, _created = GraphCommunityRebuildState.objects.get_or_create(
+            tenant_id=tenant_id,
+            department_id=department_id,
+        )
+        state.source_signature = signature
+        state.pending_signature = ""
+        state.last_rebuilt_at = timezone.now()
+        state.last_error = str(result.get("error", "") or "")[:500]
+        state.save(
+            update_fields=[
+                "source_signature", "pending_signature",
+                "last_rebuilt_at", "last_error",
+            ]
+        )
+
+    return {
+        "tenant_id": tenant_id,
+        "department_id": department_id,
+        "communities_written": written,
+        "signature": signature,
+        "error": result.get("error"),
+    }
+
+
+@shared_task(
+    name="documents.schedule_community_rebuilds",
+    autoretry_for=(Exception,),
+    retry_backoff=True,
+    retry_backoff_max=120,
+    retry_kwargs={"max_retries": 3},
+)
+def schedule_community_rebuilds():
+    """Beat entry point: enqueue rebuilds only for scopes that changed."""
+
+    scopes = list(
+        Document.objects
+        .filter(status="Indexed", tenant__isnull=False)
+        .order_by()
+        .values_list("tenant_id", "department_id")
+        .distinct()
+    )
+    enqueued = 0
+
+    for tenant_id, department_id in scopes:
+        signature = community_source_signature(tenant_id, department_id)
+        state, _created = GraphCommunityRebuildState.objects.get_or_create(
+            tenant_id=tenant_id,
+            department_id=department_id,
+        )
+
+        if state.source_signature == signature:
+            continue
+        if state.pending_signature == signature:
+            continue
+
+        state.pending_signature = signature
+        state.save(update_fields=["pending_signature"])
+        rebuild_department_communities.delay(tenant_id, department_id)
+        enqueued += 1
+
+    return {"scopes": len(scopes), "enqueued": enqueued}

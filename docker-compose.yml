@@ -117,6 +117,11 @@ services:
       # Cap on generated tokens for one graph-extraction batch. Lower it
       # on small local models to keep the Celery queue moving.
       AI_GRAPH_EXTRACT_MAX_TOKENS: ${AI_GRAPH_EXTRACT_MAX_TOKENS:-1800}
+      # Bounds on the community-summary batch. Lower these on a small local
+      # model so a beat rebuild cannot monopolise the Ollama queue.
+      AI_GRAPH_SUMMARY_MAX_TOKENS: ${AI_GRAPH_SUMMARY_MAX_TOKENS:-600}
+      AI_GRAPH_SUMMARY_MAX_COMMUNITIES: ${AI_GRAPH_SUMMARY_MAX_COMMUNITIES:-8}
+      AI_GRAPH_SUMMARY_TIMEOUT: ${AI_GRAPH_SUMMARY_TIMEOUT:-300}
       OMP_NUM_THREADS: ${AI_TORCH_THREADS:-2}
       TOKENIZERS_PARALLELISM: "false"
       # RAG evaluation. Scheduling is off unless AI_EVAL_SCHEDULE_HOURS > 0.
@@ -271,6 +276,39 @@ services:
       - worker
       - --loglevel=info
       - --concurrency=1
+
+  celery_beat:
+    image: enterprise-rag-django:latest
+    build:
+      context: .
+      dockerfile: Dockerfile
+    restart: unless-stopped
+    env_file:
+      - .env
+    environment:
+      DJANGO_DEBUG: "False"
+      DB_HOST: postgres
+      DB_PORT: "5432"
+      REDIS_CACHE_URL: "redis://redis:6379/1"
+      CELERY_BROKER_URL: "redis://redis:6379/0"
+      CELERY_RESULT_BACKEND: "redis://redis:6379/0"
+      COMMUNITY_REBUILD_MINUTES: ${COMMUNITY_REBUILD_MINUTES:-60}
+      AI_SERVICE_URL: "http://ai_service:8001"
+      AI_INTERNAL_TOKEN: ${AI_INTERNAL_TOKEN:-}
+      AI_SERVICE_READ_TIMEOUT: ${AI_SERVICE_READ_TIMEOUT:-120}
+      AI_SERVICE_LLM_READ_TIMEOUT: ${AI_SERVICE_LLM_READ_TIMEOUT:-600}
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    command:
+      - /bin/sh
+      - -c
+      - >-
+        python manage.py migrate --noinput &&
+        python manage.py setup_community_beat &&
+        celery -A config beat --loglevel=info
 
 volumes:
   postgres_data:

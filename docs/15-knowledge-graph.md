@@ -197,3 +197,7 @@ cd C:\Users\heliya\enterprise-rag-platform; .\venv\Scripts\python.exe -m pytest 
 3. `ClientError: Expected parameter(s): document_id`: پرسوجای حذف یالها پارامتر Scope را بدون `document_id` ارسال میکرد؛ اصلاح و در تست پوشش داده شد.
 
 همچنین مشخص شد فراخوانی مسدودکننده LLM داخل endpoint ناهمگام، حلقهٔ رویداد FastAPI را برای چند دقیقه متوقف میکند؛ استخراج به `run_in_threadpool` منتقل شد تا `/health` و سایر endpointها در طول LLM زنده بمانند. برای ریستارت AI service، فاصلهٔ retry تسکهای Celery از ۱ ثانیه به ۵–۳۰۰ ثانیه و تعداد retry به ۶ افزایش یافت تا یک ریستارت کوتاه باعث ازدسترفتن تسک نشود. سقف خروجی LLM هم از طریق `AI_GRAPH_EXTRACT_MAX_TOKENS` (پیشفرض ۱۸۰۰) قابلتنظیم شد تا مدلهای کوچک محلی صف worker را طولانی نگه ندارند.
+
+## ادامهٔ مسیر GraphRAG
+
+پس از استخراج موجودیتها، لایهٔ تشخیص جامعه و خلاصهسازی روی همین گراف اضافه شد. الگوریتم، اندپوینتها، جدول pgvector و جاب زمانبندیشده در [`16-community-detection.md`](16-community-detection.md) توضیح داده شدهاند. خلاصهها فعلاً وارد پاسخ چت نمیشوند و فقط از طریق اندپوینتهای اختصاصی قابل بازیابیاند.
