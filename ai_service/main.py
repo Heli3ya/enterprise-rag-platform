@@ -18,15 +18,23 @@ from evaluation.config import EvalConfig
 from evaluation.dataset import DatasetError, dataset_summary, load_dataset
 from evaluation.jobs import EvaluationBusy, JobRegistry, build_request
 from evaluation.runner import EvaluationRunner
+from community_detection import build_hierarchy
+from community_summary import (
+    build_community_contexts,
+    deterministic_summary,
+    summarize_communities,
+)
 from entity_resolution import as_payload, resolve_extraction
 from evaluation.scheduler import EvaluationScheduler
 from extraction import extract_batch
 from graph import (
     cleanup_document_graph,
     close_graph,
+    community_graph_snapshot,
     graph_health,
     start_graph,
     upsert_extracted_graph,
+    write_community_hierarchy,
 )
 from llm_client import LLMClient
 
@@ -492,6 +500,11 @@ class GraphCleanupRequest(BaseModel):
     chunk_ids: list[int] = Field(default_factory=list)
 
 
+class GraphCommunityRequest(BaseModel):
+    tenant_id: int = Field(gt=0)
+    department_id: int = Field(gt=0)
+
+
 class LLMRequest(BaseModel):
     prompt: str = Field(min_length=1)
     # Bounds the worst-case latency on CPU-only hosts. None keeps the
@@ -872,6 +885,129 @@ async def graph_cleanup(
         document_id=request.document_id,
         chunk_ids=request.chunk_ids,
     )
+
+
+@app.post("/api/graph/communities/rebuild/")
+async def graph_communities_rebuild(
+    request: GraphCommunityRequest,
+    _: None = Depends(require_internal_token),
+):
+    """Detect a scoped hierarchy, write it back, then summarise its communities.
+
+    Graph reads/writes stay async on the event loop; the LLM call and the
+    embedding encode are blocking, so they run in Starlette's threadpool.
+    """
+
+    snapshot = await community_graph_snapshot(
+        request.tenant_id,
+        request.department_id,
+    )
+    hierarchy = build_hierarchy(
+        [node["key"] for node in snapshot["nodes"]],
+        [
+            (edge["source"], edge["target"], edge["weight"])
+            for edge in snapshot["edges"]
+        ],
+        tenant_id=request.tenant_id,
+        department_id=request.department_id,
+    )
+    hierarchy_payload = hierarchy.as_payload()
+    await write_community_hierarchy(
+        request.tenant_id,
+        request.department_id,
+        hierarchy_payload,
+    )
+
+    contexts = build_community_contexts(snapshot, hierarchy_payload)
+    max_communities = max(
+        1,
+        int(os.getenv("AI_GRAPH_SUMMARY_MAX_COMMUNITIES", "8")),
+    )
+    max_tokens = max(
+        64,
+        int(os.getenv("AI_GRAPH_SUMMARY_MAX_TOKENS", "600")),
+    )
+    # A separate timeout keeps a slow local LLM from taking down the whole
+    # rebuild (and paging Sentry) while leaving RAG answer timeouts untouched.
+    summary_timeout = float(
+        os.getenv("AI_GRAPH_SUMMARY_TIMEOUT", str(LLM_TIMEOUT))
+    )
+
+    def summarise_in_thread() -> tuple[list[dict], str | None]:
+        def embed(texts: list[str]) -> list[list[float]]:
+            model = models.get_embedding_model()
+
+            with inference_lock:
+                vectors = model.encode(
+                    texts,
+                    batch_size=8,
+                    show_progress_bar=False,
+                    convert_to_numpy=True,
+                )
+
+            return vectors.tolist()
+
+        def generate(prompt, **kwargs):
+            return llm_client.generate_with_options(prompt, **kwargs)
+
+        try:
+            rows = summarize_communities(
+                contexts,
+                generate,
+                embed,
+                timeout=summary_timeout,
+                max_tokens=max_tokens,
+                max_communities=max_communities,
+            )
+            return rows, None
+        except Exception as exc:
+            # A timeout or unusable LLM answer is an operational event, not
+            # a reason to fail the whole rebuild. We still write honest,
+            # evidence-only fallback summaries so the vector layer can
+            # rebuild incrementally instead of paging on a slow local model.
+            message = (
+                f"{type(exc).__name__}: {exc}"[:300]
+            )
+            print(f"[ai_service] community summary fallback: {message}", flush=True)
+            fallbacks = [
+                deterministic_summary(item) for item in contexts[:max_communities]
+            ]
+            texts = [
+                f"{summary.title}\n{summary.summary_fa}\n{summary.summary_en}"
+                for summary in fallbacks
+            ]
+            vectors = embed(texts)
+            rows = [
+                {
+                    "community_id": summary.community_id,
+                    "title": summary.title,
+                    "summary_fa": summary.summary_fa,
+                    "summary_en": summary.summary_en,
+                    "key_points": summary.key_points,
+                    "embedding": [float(value) for value in vector],
+                }
+                for summary, vector in zip(fallbacks, vectors)
+            ]
+            return rows, message
+
+    rows, error = await run_in_threadpool(summarise_in_thread)
+
+    # Provenance travels with the vector: PostgreSQL needs the exact source
+    # document ids so a reviewer can trace every community summary.
+    contexts_by_id = {context["community_id"]: context for context in contexts}
+    for row in rows:
+        row["source_documents"] = contexts_by_id.get(
+            row["community_id"], {}
+        ).get("source_documents", [])
+
+    return {
+        "tenant_id": request.tenant_id,
+        "department_id": request.department_id,
+        "hierarchy": hierarchy_payload,
+        "summaries": rows,
+        "summaries_skipped": max(0, len(contexts) - len(rows)),
+        "error": error,
+    }
 
 
 @app.post("/api/llm/")

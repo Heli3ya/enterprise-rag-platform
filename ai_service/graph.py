@@ -594,3 +594,222 @@ async def cleanup_document_graph(
         "chunks_deleted": chunks[0]["total"] if chunks else 0,
         "documents_deleted": documents[0]["total"] if documents else 0,
     }
+
+
+# ---------------------------------------------------------------------------
+# Community detection: scoped graph snapshot and hierarchy write-back
+# ---------------------------------------------------------------------------
+
+
+async def community_graph_snapshot(
+    tenant_id: int,
+    department_id: int,
+) -> dict[str, Any]:
+    """Read only the extracted subgraph of one tenant/department pair.
+
+    Seed/demo nodes without an ``entity_type`` are deliberately excluded:
+    they are schema probes, not document content. Edge weights are averaged
+    across source documents so one verbose document cannot dominate the
+    clustering simply by mentioning a pair more often.
+    """
+
+    params = scope_params(tenant_id, department_id)
+    driver = _driver or await start_graph()
+    await ensure_schema_once()
+
+    node_records, _summary, _keys = await driver.execute_query(
+        "MATCH (n:Entity) "
+        "WHERE n.tenant_id = $tenant_id AND n.department_id = $department_id "
+        "AND n.entity_type IS NOT NULL "
+        "RETURN n.entity_id AS key, coalesce(n.name, n.entity_id) AS name, "
+        "n.entity_type AS kind, coalesce(n.description, '') AS description, "
+        "coalesce(n.document_ids, []) AS document_ids "
+        "ORDER BY key",
+        params,
+    )
+    edge_records, _summary, _keys = await driver.execute_query(
+        "MATCH (a:Entity)-[r]->(b:Entity) "
+        "WHERE a.tenant_id = $tenant_id AND a.department_id = $department_id "
+        "AND b.tenant_id = $tenant_id AND b.department_id = $department_id "
+        "AND a.entity_type IS NOT NULL AND b.entity_type IS NOT NULL "
+        "RETURN a.entity_id AS source, b.entity_id AS target, "
+        "type(r) AS kind, coalesce(r.weight, 0.5) AS weight, "
+        "coalesce(r.document_id, 0) AS document_id",
+        params,
+    )
+
+    nodes = [
+        {
+            "key": record["key"],
+            "name": record["name"],
+            "type": record["kind"],
+            "description": record["description"],
+            "document_ids": [int(item) for item in record["document_ids"]],
+        }
+        for record in node_records
+    ]
+
+    aggregated: dict[tuple[str, str], dict[str, Any]] = {}
+
+    for record in edge_records:
+        source, target = record["source"], record["target"]
+        if source == target:
+            continue
+        key = (source, target)
+        item = aggregated.setdefault(
+            key, {"total": 0.0, "count": 0, "type": record["kind"], "documents": set()}
+        )
+        try:
+            item["total"] += float(record["weight"])
+        except (TypeError, ValueError):
+            item["total"] += 0.5
+        item["count"] += 1
+        item["documents"].add(int(record["document_id"]))
+
+    edges = [
+        {
+            "source": source,
+            "target": target,
+            "type": item["type"],
+            "weight": item["total"] / item["count"],
+            "document_ids": sorted(item["documents"]),
+        }
+        for (source, target), item in aggregated.items()
+    ]
+
+    return {
+        "tenant_id": tenant_id,
+        "department_id": department_id,
+        "nodes": nodes,
+        "edges": edges,
+    }
+
+
+async def write_community_hierarchy(
+    tenant_id: int,
+    department_id: int,
+    hierarchy: dict[str, Any],
+) -> dict[str, Any]:
+    """Persist community ids and levels onto entities and Community nodes.
+
+    Every statement is scoped by tenant/department parameters. ``CONTAINS``
+    is a fixed literal chosen by us (never caller input); all variable values
+    travel as parameters, the same rule as the rest of this module.
+    """
+
+    params = scope_params(tenant_id, department_id)
+    driver = _driver or await start_graph()
+    await ensure_schema_once()
+
+    levels = hierarchy.get("levels", [])
+    if not isinstance(levels, list):
+        raise GraphScopeError("levels must be an array")
+
+    community_ids = [
+        str(community.get("community_id", ""))
+        for level in levels if isinstance(level, list)
+        for community in level if isinstance(community, dict)
+    ]
+    if any(not value for value in community_ids):
+        raise GraphScopeError("community_id is required")
+
+    # Idempotent rewrite: remove only this scope's stale community nodes
+    # and membership edges. A finer-grained rebuild must not leave the
+    # previous run's clusters behind as phantom communities.
+    await driver.execute_query(
+        "MATCH (m:Community)-[r:CONTAINS]->(:Entity) "
+        "WHERE r.tenant_id = $tenant_id AND r.department_id = $department_id "
+        "DELETE r",
+        params,
+    )
+    await driver.execute_query(
+        "MATCH (m:Community) "
+        "WHERE m.tenant_id = $tenant_id AND m.department_id = $department_id "
+        "AND NOT m.community_id IN $community_ids "
+        "DETACH DELETE m",
+        dict(params, community_ids=community_ids),
+    )
+
+    communities_written = 0
+    memberships = 0
+
+    for level in levels:
+        if not isinstance(level, list):
+            raise GraphScopeError("each level must be an array")
+
+        for community in level:
+            community_id = community.get("community_id")
+            if not isinstance(community_id, str) or not community_id:
+                raise GraphScopeError("community_id is required")
+            if not community_id.startswith(f"{tenant_id}:{department_id}:L"):
+                raise GraphScopeError("community_id is outside the requested scope")
+
+            await driver.execute_query(
+                "MERGE (m:Community {"
+                "tenant_id: $tenant_id, department_id: $department_id, "
+                "community_id: $community_id"
+                "}) "
+                "SET m.level = $level, m.parent_community_id = $parent_id, "
+                "m.member_count = $member_count, m.internal_weight = $internal_weight, "
+                "m.score = $score, m.updated_at = datetime()",
+                dict(
+                    params,
+                    community_id=community_id,
+                    level=int(community.get("level", 0)),
+                    parent_id=str(community.get("parent_id", "") or ""),
+                    member_count=int(community.get("size", 0)),
+                    internal_weight=float(community.get("internal_weight", 0.0)),
+                    score=float(community.get("score", 0.0)),
+                ),
+            )
+            communities_written += 1
+
+            members = list(community.get("members", []))
+            for member in members:
+                await driver.execute_query(
+                    "MATCH (e:Entity {"
+                    "tenant_id: $tenant_id, department_id: $department_id, "
+                    "entity_id: $entity_id"
+                    "}) "
+                    "SET e.community_id = CASE WHEN coalesce(e.community_level, -1) <= $level "
+                    "THEN $community_id ELSE e.community_id END, "
+                    "e.parent_community_id = CASE WHEN coalesce(e.community_level, -1) <= $level "
+                    "THEN $parent_id ELSE e.parent_community_id END, "
+                    "e.community_level = CASE WHEN coalesce(e.community_level, -1) <= $level "
+                    "THEN $level ELSE e.community_level END, "
+                    "e.community_ids = CASE WHEN $community_id IN coalesce(e.community_ids, []) "
+                    "THEN coalesce(e.community_ids, []) "
+                    "ELSE coalesce(e.community_ids, []) + $community_id END, "
+                    "e.community_updated_at = datetime()",
+                    dict(
+                        params,
+                        entity_id=member,
+                        community_id=community_id,
+                        parent_id=str(community.get("parent_id", "") or ""),
+                        level=int(community.get("level", 0)),
+                    ),
+                )
+                await driver.execute_query(
+                    "MATCH (m:Community {"
+                    "tenant_id: $tenant_id, department_id: $department_id, "
+                    "community_id: $community_id"
+                    "}) "
+                    "MATCH (e:Entity {"
+                    "tenant_id: $tenant_id, department_id: $department_id, "
+                    "entity_id: $entity_id"
+                    "}) "
+                    "MERGE (m)-[r:CONTAINS {"
+                    "tenant_id: $tenant_id, department_id: $department_id, "
+                    "community_id: $community_id"
+                    "}]->(e)",
+                    dict(params, community_id=community_id, entity_id=member),
+                )
+                memberships += 1
+
+    return {
+        "tenant_id": tenant_id,
+        "department_id": department_id,
+        "levels": len(levels),
+        "communities_written": communities_written,
+        "memberships_written": memberships,
+    }

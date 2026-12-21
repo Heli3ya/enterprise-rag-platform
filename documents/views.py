@@ -3,12 +3,13 @@ import logging
 import mimetypes
 from urllib.parse import quote
 
-from django.db import IntegrityError, transaction
+from django.db import IntegrityError, connection, transaction
 from django.http import FileResponse, Http404
 from django.utils.decorators import method_decorator
 from django_ratelimit.decorators import ratelimit
 
 from rest_framework import generics, status
+from rest_framework.decorators import api_view, permission_classes
 from rest_framework.exceptions import PermissionDenied, Throttled
 from rest_framework.parsers import MultiPartParser, FormParser
 from rest_framework.permissions import IsAuthenticated
@@ -18,10 +19,11 @@ from drf_spectacular.utils import OpenApiParameter, extend_schema
 
 from api.audit import create_audit_log
 from api.permissions import IsDepartmentMember
+from api.services import generate_query_embedding
 
 from .highlighting import find_highlights
 from .links import document_file_url
-from .models import Document, DocumentChunk
+from .models import Document, DocumentChunk, GraphCommunitySummary
 from .preview import (
     PreviewFileMissing,
     PreviewUnavailable,
@@ -682,3 +684,75 @@ class DocumentPreviewView(generics.GenericAPIView):
             status=status.HTTP_200_OK,
         )
 
+
+
+@api_view(["GET"])
+@permission_classes([IsDepartmentMember])
+def community_summary_list(request):
+    """List the persisted community summaries of the caller's department."""
+
+    if request.user.tenant_id is None:
+        return Response(
+            {"error": "Tenant membership is required."},
+            status=status.HTTP_400_BAD_REQUEST,
+        )
+
+    rows = list(
+        GraphCommunitySummary.objects
+        .filter(
+            tenant_id=request.user.tenant_id,
+            department_id=request.user.department_id,
+        )
+        .order_by("level", "community_id")
+        .values(
+            "community_id", "level", "parent_community_id", "title",
+            "summary_fa", "summary_en", "key_points", "source_documents",
+            "entity_count", "score", "updated_at",
+        )
+    )
+    return Response({"count": len(rows), "results": rows})
+
+
+@api_view(["POST"])
+@permission_classes([IsDepartmentMember])
+def community_summary_search(request):
+    """Cosine-search the caller's community summaries in pgvector."""
+
+    if request.user.tenant_id is None:
+        return Response(
+            {"error": "Tenant membership is required."},
+            status=status.HTTP_400_BAD_REQUEST,
+        )
+
+    query = request.data.get("query", "")
+    if not isinstance(query, str) or not query.strip():
+        return Response(
+            {"error": "query is required."},
+            status=status.HTTP_400_BAD_REQUEST,
+        )
+
+    try:
+        top_k = min(20, max(1, int(request.data.get("top_k", 5))))
+    except (TypeError, ValueError):
+        return Response(
+            {"error": "top_k must be an integer."},
+            status=status.HTTP_400_BAD_REQUEST,
+        )
+
+    vector = generate_query_embedding(query.strip())
+    literal = "[" + ",".join(str(float(value)) for value in vector) + "]"
+    table = GraphCommunitySummary._meta.db_table
+
+    with connection.cursor() as cursor:
+        cursor.execute(
+            f"SELECT community_id, level, title, summary_fa, summary_en, "
+            f"1 - (summary_vector <=> %s::vector) AS similarity "
+            f"FROM {table} "
+            f"WHERE tenant_id = %s AND department_id = %s "
+            f"ORDER BY summary_vector <=> %s::vector LIMIT %s",
+            [literal, request.user.tenant_id, request.user.department_id, literal, top_k],
+        )
+        columns = [column[0] for column in cursor.description]
+        rows = [dict(zip(columns, row)) for row in cursor.fetchall()]
+
+    return Response({"query": query.strip(), "results": rows})

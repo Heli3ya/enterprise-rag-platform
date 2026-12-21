@@ -245,6 +245,19 @@ def cleanup_graph_document(
     ).json()
 
 
+def rebuild_department_communities(*, tenant_id, department_id):
+    """Detect and summarise one department's knowledge graph in the AI service."""
+
+    return ai_service_post(
+        "/api/graph/communities/rebuild/",
+        json={
+            "tenant_id": int(tenant_id),
+            "department_id": int(department_id),
+        },
+        read_timeout=getattr(settings, "AI_SERVICE_LLM_READ_TIMEOUT", 600),
+    ).json()
+
+
 def generate_query_embedding(query):
     response = ai_service_post(
         "/api/embed/",

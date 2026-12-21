@@ -8,6 +8,8 @@ from .views import (
     DocumentPreviewView,
     DocumentVersionView,
     ChunkDetailView,
+    community_summary_list,
+    community_summary_search,
 )
 
 urlpatterns = [
@@ -15,6 +17,16 @@ urlpatterns = [
     # Must be registered before the "<int:pk>/" routes so a chunk id
     # is never mistaken for a document id.
     path("chunks/<int:pk>/", ChunkDetailView.as_view(), name="chunk-detail"),
+    path(
+        "community-summaries/",
+        community_summary_list,
+        name="community-summary-list",
+    ),
+    path(
+        "community-summaries/search/",
+        community_summary_search,
+        name="community-summary-search",
+    ),
     path(
         "<int:pk>/versions/",
         DocumentVersionView.as_view(),

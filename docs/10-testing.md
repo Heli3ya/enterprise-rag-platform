@@ -314,3 +314,15 @@ cd C:\Users\heliya\enterprise-rag-platform; docker compose exec ai_service pytho
 | `connection refused` به Redis | Redis بالا نیست | `docker compose up -d redis` |
 | تست‌ها به شبکه وصل می‌شوند | mock نبودن سرویس AI | `unittest.mock.patch` روی `requests.post` |
 | `PermissionDenied` غیرمنتظره | کاربر Factory دپارتمان/Tenant ندارد | از Factoryهای موجود استفاده کنید |
+
+## تستهای لایهٔ گراف و جامعه
+
+| لایه | دستور | نتیجهٔ مورد انتظار |
+|---|---|---|
+| تشخیص جامعه | `cd ai_service; python -m unittest -v test_community_detection` | 7 OK |
+| خلاصهسازی | `cd ai_service; python -m unittest -v test_community_summary` | 8 OK |
+| اندپوینت بازسازی | `cd ai_service; python -m unittest -v test_community_endpoint` | 5 OK |
+| نوشتن گراف | `cd ai_service; python -m unittest -v test_community_graph_write` | 4 OK |
+| pgvector و beat | `.\venv\Scripts\python.exe -m pytest -q tests/test_community_summaries.py` | 5 passed |
+
+تست pgvector را جدا از `pytest tests/` اجرا کنید تا تداخل دیتابیس تست پیش نیاید.

@@ -266,3 +266,105 @@ class QueryResult(models.Model):
 
     def __str__(self):
         return f"{self.query.query_text} - Chunk {self.chunk_id}"
+
+
+
+class GraphCommunitySummary(models.Model):
+    """A persisted, searchable summary of one detected graph community.
+
+    Rows are keyed by (tenant, department, community_id): the community id
+    already encodes the hierarchy level, and the scope pair is part of the
+    graph's uniqueness rule. No query may read across either boundary.
+    """
+
+    tenant = models.ForeignKey(
+        "tenants.Tenant",
+        on_delete=models.PROTECT,
+        null=True,
+        blank=True,
+        related_name="graph_community_summaries",
+    )
+    department = models.ForeignKey(
+        Department,
+        on_delete=models.CASCADE,
+        related_name="graph_community_summaries",
+    )
+    community_id = models.CharField(max_length=120)
+    level = models.PositiveIntegerField(default=0)
+    parent_community_id = models.CharField(
+        max_length=120, blank=True, default=""
+    )
+    title = models.CharField(max_length=255, blank=True, default="")
+    summary_fa = models.TextField(blank=True, default="")
+    summary_en = models.TextField(blank=True, default="")
+    key_points = models.JSONField(default=list, blank=True)
+    source_documents = models.JSONField(default=list, blank=True)
+    entity_count = models.PositiveIntegerField(default=0)
+    score = models.FloatField(default=0.0)
+    summary_vector = VectorField(dimensions=384)
+    model_name = models.CharField(
+        max_length=100, default="intfloat/multilingual-e5-small"
+    )
+    source_signature = models.CharField(max_length=64, blank=True, default="")
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(
+                fields=["tenant", "department", "community_id"],
+                name="unique_graph_community_scope",
+            ),
+        ]
+        indexes = [
+            HnswIndex(
+                name="graph_community_vector_hnsw_idx",
+                fields=["summary_vector"],
+                m=16,
+                ef_construction=64,
+                opclasses=["vector_cosine_ops"],
+            ),
+            models.Index(
+                fields=["tenant", "department", "level"],
+                name="graph_community_level_idx",
+            ),
+            models.Index(
+                fields=["tenant", "department", "-updated_at"],
+                name="graph_community_updated_idx",
+            ),
+        ]
+
+    def __str__(self):
+        return f"{self.community_id} (L{self.level})"
+
+
+class GraphCommunityRebuildState(models.Model):
+    """Incremental-rebuild cursor: one row per tenant/department pair."""
+
+    tenant = models.ForeignKey(
+        "tenants.Tenant",
+        on_delete=models.PROTECT,
+        null=True,
+        blank=True,
+        related_name="graph_community_rebuild_states",
+    )
+    department = models.ForeignKey(
+        Department,
+        on_delete=models.CASCADE,
+        related_name="graph_community_rebuild_states",
+    )
+    source_signature = models.CharField(max_length=64, blank=True, default="")
+    pending_signature = models.CharField(max_length=64, blank=True, default="")
+    last_rebuilt_at = models.DateTimeField(null=True, blank=True)
+    last_error = models.TextField(blank=True, default="")
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(
+                fields=["tenant", "department"],
+                name="unique_graph_community_rebuild_scope",
+            ),
+        ]
+
+    def __str__(self):
+        return f"community rebuild {self.tenant_id}:{self.department_id}"
