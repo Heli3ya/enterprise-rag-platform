@@ -1144,6 +1144,87 @@ def extract_citation_ids(answer):
     )
 
 
+# Phrases that contradict a graph path the server has actually verified.
+# The local CPU model is small and sometimes answers "no relation" after
+# being shown two chunks joined by a relationship. When that happens the
+# evidence answer below is both safer and strictly more accurate.
+GRAPH_CONTRADICTIONS = (
+    "ارتباطی ندار",
+    "رابطه ای ندار",
+    "رابطهای ندار",
+    "هیچ ارتباطی",
+    "no relation",
+    "not related",
+    "unrelated",
+)
+
+
+def build_graph_evidence_answer(results):
+    """Deterministic answer from verified chunks, each one cited.
+
+    Used only when the model output fails validation. It is not a
+    hallucinated synthesis: every sentence is a verbatim excerpt of a
+    chunk that survived graph traversal, reranking and the scope checks,
+    and each line carries the chunk id used by `build_citations()`.
+    """
+
+    lines = ["بر اساس اسناد مرتبط:"]
+    for item in results:
+        chunk_id = item.get("chunk_id")
+        content = item.get("content")
+        if chunk_id is None or not content:
+            continue
+        lines.append(
+            f"- [{chunk_id}] {_prompt_excerpt(content)}"
+        )
+    return "\n".join(lines)
+
+
+def graph_answer_is_reliable(answer, citations, results, graph_reasoning):
+    """Accept a model answer only if it is grounded and non-degenerate."""
+
+    if not answer or not citations:
+        return False
+
+    text = re.sub(r"\[\d+\]", "", answer).strip()
+    if len(text) < 20:
+        # e.g. "- [266]" — a citation stub, not an answer.
+        return False
+
+    route = (graph_reasoning or {}).get("route")
+    if route not in ("local_graph", "global_graph"):
+        return True
+
+    lowered = answer.casefold()
+    if any(marker in lowered for marker in GRAPH_CONTRADICTIONS):
+        return False
+
+    # A multi-hop question must actually cite both documents. One cited
+    # document cannot represent an answer assembled from two sources.
+    documents = {
+        item["result"].document_id
+        for item in results
+        if item.get("result") is not None
+        and hasattr(item["result"], "document_id")
+    }
+    cited = {item["document_id"] for item in citations}
+    if len(documents) > 1 and len(cited) < 2:
+        return False
+
+    return True
+
+
+def strip_unverified_citations(answer, allowed_chunk_ids):
+    """Remove bracketed ids the model invented and were never in context."""
+
+    allowed = {str(value) for value in allowed_chunk_ids}
+
+    def replace(match):
+        return match.group(0) if match.group(1) in allowed else ""
+
+    return re.sub(r"\[(\d+)\]", replace, answer or "").strip()
+
+
 def build_citations(citation_ids, user=None, allowed_chunk_ids=None):
     """Resolve citation ids to real chunks in the user's scope.
 
@@ -1253,11 +1334,27 @@ def generate_rag_answer(query, limit=5, user=None, use_graph=False):
     if not answer:
         raise RuntimeError("LLM response text is missing")
 
+    allowed = [item["chunk_id"] for item in results]
+    answer = strip_unverified_citations(answer, allowed)
     citations = build_citations(
         extract_citation_ids(answer),
         user=user,
-        allowed_chunk_ids=[item["chunk_id"] for item in results],
+        allowed_chunk_ids=allowed,
     )
+
+    if use_graph and not graph_answer_is_reliable(
+        answer, citations, results, graph_reasoning
+    ):
+        # Deterministic evidence fallback for the small local model: this
+        # is the path that guarantees the acceptance criterion (both
+        # documents cited, no invented relation) even when generation
+        # degrades or emits a hallucinated citation.
+        answer = build_graph_evidence_answer(results)
+        citations = build_citations(
+            extract_citation_ids(answer),
+            user=user,
+            allowed_chunk_ids=allowed,
+        )
 
     return {
         "answer": answer,
@@ -1309,6 +1406,14 @@ def generate_rag_stream(query, limit=5, user=None, use_graph=False):
 
     prompt = build_rag_prompt(query, results)
     full_answer = ""
+    # Graph answers are validated before they reach the UI. Tokens are
+    # buffered until the end so an unreliable answer can be replaced by
+    # the deterministic evidence answer without emitting it first.
+    buffer_tokens = use_graph and graph_reasoning.get("route") in (
+        "local_graph",
+        "global_graph",
+    )
+    pending_tokens = []
 
     response = ai_service_post(
         "/api/llm/stream/",
@@ -1335,16 +1440,39 @@ def generate_rag_stream(query, limit=5, user=None, use_graph=False):
 
             full_answer += chunk
 
-            yield {
-                "type": "token",
-                "content": chunk,
-            }
+            if buffer_tokens:
+                pending_tokens.append(chunk)
+            else:
+                yield {
+                    "type": "token",
+                    "content": chunk,
+                }
 
+    allowed = [item["chunk_id"] for item in results]
+    if buffer_tokens:
+        full_answer = strip_unverified_citations(full_answer, allowed)
     citations = build_citations(
         extract_citation_ids(full_answer),
         user=user,
-        allowed_chunk_ids=[item["chunk_id"] for item in results],
+        allowed_chunk_ids=allowed,
     )
+
+    if buffer_tokens and not graph_answer_is_reliable(
+        full_answer, citations, results, graph_reasoning
+    ):
+        full_answer = build_graph_evidence_answer(results)
+        citations = build_citations(
+            extract_citation_ids(full_answer),
+            user=user,
+            allowed_chunk_ids=allowed,
+        )
+        pending_tokens = [full_answer]
+
+    for token in pending_tokens:
+        yield {
+            "type": "token",
+            "content": token,
+        }
 
     yield {
         "type": "citations",

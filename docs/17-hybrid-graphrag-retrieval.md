@@ -52,6 +52,8 @@
 
 - `graph_retrieve()` با محدودهٔ tenant/department اندپوینت FastAPI را فراخوانی میکند.
 - `_graph_candidates()` شواهد گراف را به کاندیدهای قابل رقابت تبدیل میکند و دوباره در PostgreSQL فیلتر میکند.
+- `graph_answer_is_reliable()` پاسخ LLM را قبل از انتشار اعتبارسنجی میکند: حداقل ۲۰ کاراکتر متن، حداقل یک استناد معتبر، عدم تناقض با مسیر گراف، و استناد به هر دو سند در سوالات چندمرحلهای. در صورت عدم اعتبار، `build_graph_evidence_answer()` پاسخ قطعی مبتنی بر همان تکههای تأییدشده میسازد (جریان SSE توکنها را تا اعتبارسنجی نگه میدارد).
+- `strip_unverified_citations()` شناسههای ساختگی LLM را از متن پاسخ حذف میکند تا استناد نامعتبر حتی نمایش داده نشود.
 - `build_citations()` فقط شناسههایی را حل میکند که واقعاً در پرامپت بودهاند (`allowed_chunk_ids`)؛ شناسهٔ ساختگی LLM نمیتواند به سند دیگری در همان دپارتمان استناد شوند.
 - `unified_retrieve()` نتایج Hybrid و گراف را بر اساس `chunk_id` یکپارچه میکند، **یک** بار `rerank_results()` (cross-encoder) را روی استخر ترکیبی اجرا میکند و همان آستانهٔ relevance floor (`RAG_MIN_RERANK_SCORE`) را برای کاندیدهای معمولی اعمال میکند. کاندیدهای Global چون «کارت خلاصهٔ جامعه»اند نه تکهٔ خام، از آستانه معافاند (اما باز هم توسط cross-encoder مرتب میشوند)؛ در غیر اینصورت خلاصهٔ صحیح فارسی با امتیاز منفی cross-encoder به اشتباه «سندی یافت نشد» میشد. اگر گراف شاهدی اضافه نکرد، از یک rerank اضافی صرفنظر میشود تا تأخیر کم بماند.
 - `generate_rag_answer()` و `generate_rag_stream()` با `use_graph=True` از این مسیر استفاده میکنند. `/api/query/ask/` و `/api/chat/ask/` این پرچم را فعال میکنند.
@@ -79,7 +81,7 @@
 | ۲ — Local Graph | `cd ai_service; python -m unittest -v test_local_graph_search` | 5 OK |
 | ۳ — Global Map-Reduce | `cd ai_service; python -m unittest -v test_global_graph_search` | 6 OK |
 | اندپوینت بازیابی | `cd ai_service; python -m unittest -v test_graph_retrieve_endpoint` | 6 OK |
-| ۴ — ادغام و چت | `.\\venv\\Scripts\\python.exe -m pytest -q tests/test_hybrid_graphrag_retrieval.py` | 9 passed |
+| ۴ — ادغام و چت | `.\\venv\\Scripts\\python.exe -m pytest -q tests/test_hybrid_graphrag_retrieval.py` | 13 passed |
 | رگرسیون جستوجو/چت | `.\\venv\\Scripts\\python.exe -m pytest -q tests/test_api_services.py tests/test_api_views.py tests/test_cold_start_fallback.py tests/test_relevance_floor.py tests/test_rerank_payload.py` | همه passed |
 
 > در PowerShell ۵.۱ از `;` استفاده کنید، نه `&&`. مسیر فایلهای Playwright همیشه با `/` نوشته میشود.

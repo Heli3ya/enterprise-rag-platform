@@ -321,6 +321,55 @@ def test_hallucinated_citation_id_never_resolves_to_another_document():
 
 
 @pytest.mark.django_db
+def test_unreliable_graph_answer_is_replaced_by_evidence_answer():
+    user = UserFactory()
+    doc_a, chunk_a = make_document(user, "قرارداد آریا", "مسئول قرارداد سارا احمدی است")
+    doc_b, chunk_b = make_document(user, "پروژه الف", "پروژه الف وابسته به قرارداد آریا است")
+    payload = local_payload([chunk_a.id, chunk_b.id], [doc_a.id, doc_b.id])
+
+    class Resp:
+        def json(self):
+            return {"answer": f"- [{chunk_a.id}]"}
+
+    with (
+        patch("api.services.department_has_searchable_content", return_value=True),
+        patch("api.services.hybrid_search", return_value=[]),
+        patch("api.services.graph_retrieve", return_value=payload),
+        patch("api.services.rerank_results", side_effect=identity_rerank),
+        patch("api.services.ai_service_post", return_value=Resp()),
+    ):
+        result = generate_rag_answer("ارتباط سارا احمدی و پروژه الف", user=user, use_graph=True)
+
+    assert {item["document_id"] for item in result["citations"]} == {doc_a.id, doc_b.id}
+    assert f"[{chunk_a.id}]" in result["answer"]
+    assert f"[{chunk_b.id}]" in result["answer"]
+
+
+@pytest.mark.django_db
+def test_contradicting_graph_answer_is_replaced_by_evidence_answer():
+    user = UserFactory()
+    doc_a, chunk_a = make_document(user, "قرارداد آریا", "مسئول قرارداد سارا احمدی است")
+    doc_b, chunk_b = make_document(user, "پروژه الف", "پروژه الف وابسته به قرارداد آریا است")
+    payload = local_payload([chunk_a.id, chunk_b.id], [doc_a.id, doc_b.id])
+
+    class Resp:
+        def json(self):
+            return {"answer": f"ارتباطی ندارند [{chunk_a.id}]، [{chunk_b.id}]"}
+
+    with (
+        patch("api.services.department_has_searchable_content", return_value=True),
+        patch("api.services.hybrid_search", return_value=[]),
+        patch("api.services.graph_retrieve", return_value=payload),
+        patch("api.services.rerank_results", side_effect=identity_rerank),
+        patch("api.services.ai_service_post", return_value=Resp()),
+    ):
+        result = generate_rag_answer("ارتباط سارا احمدی و پروژه الف", user=user, use_graph=True)
+
+    assert "ارتباطی ندارند" not in result["answer"]
+    assert {item["document_id"] for item in result["citations"]} == {doc_a.id, doc_b.id}
+
+
+@pytest.mark.django_db
 def test_graph_retrieve_carries_the_strict_scope_to_the_service():
     user = UserFactory()
     response = Mock()
