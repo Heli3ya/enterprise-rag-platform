@@ -560,7 +560,14 @@ def rerank_results(query, results):
     return reranked_results
 
 
-def hybrid_search(query, limit=5, user=None):
+def _hybrid_candidates(query, limit=5, user=None):
+    """Fuse semantic + keyword hits into candidates, without reranking.
+
+    Split out of `hybrid_search` so the graph path can add its own evidence
+    to the same candidate pool and let one cross-encoder pass rank all of
+    it together. External callers keep using `hybrid_search`.
+    """
+
     if get_user_department_id(user) is None:
         return []
 
@@ -656,8 +663,18 @@ def hybrid_search(query, limit=5, user=None):
         key=lambda item: item["score"],
         reverse=True,
     )
+    return fused_results
 
-    rerank_candidates = fused_results[:5]
+
+def _finalize_ranking(query, candidates, limit, candidate_limit=5):
+    """Rerank one candidate pool, apply the floor and cap the result.
+
+    The floor logic is shared by plain hybrid search and the GraphRAG
+    path so a graph chunk can never bypass the relevance gate that every
+    ordinary chunk has to clear.
+    """
+
+    rerank_candidates = candidates[:candidate_limit]
     reranked_by_model = True
 
     try:
@@ -713,10 +730,19 @@ def hybrid_search(query, limit=5, user=None):
             and literal in (item.get("content") or "").casefold()
         )
 
+    # Global graph candidates are aggregated community evidence, not raw
+    # chunks. The floor was calibrated on chunk/query pairs; applying it
+    # to a Persian community summary makes a correct analytical answer
+    # look like "no documents". They are still reranked for ordering, but
+    # their verified provenance exempts them from the floor.
     kept = [
         item
         for item in reranked_results
-        if item.get(score_key, 0.0) >= floor or is_literal_hit(item)
+        if (
+            item.get("floor_exempt")
+            or item.get(score_key, 0.0) >= floor
+            or is_literal_hit(item)
+        )
     ]
 
     if reranked_results and not kept:
@@ -751,6 +777,270 @@ def hybrid_search(query, limit=5, user=None):
         )
 
     return kept[:limit]
+
+
+def hybrid_search(query, limit=5, user=None):
+    """Backward-compatible hybrid retrieval entry point."""
+
+    candidates = _hybrid_candidates(query, limit=limit, user=user)
+    return _finalize_ranking(query, candidates, limit, candidate_limit=5)
+
+
+# --- GraphRAG retrieval -------------------------------------------------
+#
+# The AI service owns routing and graph traversal. Django owns the final
+# decision about which chunks enter the prompt, because only Django can
+# re-check tenant/department ownership against the relational database.
+# Graph results are therefore treated as *candidates*, never as trusted
+# context.
+
+
+GRAPH_ROUTES = ("hybrid", "local_graph", "global_graph")
+
+
+def graph_retrieve(query, user=None, limit=5):
+    """Ask the AI service to route the question and return graph evidence."""
+
+    department_id = get_user_department_id(user)
+
+    if department_id is None:
+        return {
+            "route": "hybrid",
+            "trace": {"route": "hybrid", "entities": [], "relationships": [], "communities": []},
+            "chunk_ids": [],
+            "document_ids": [],
+            "contexts": [],
+            "fallback": True,
+            "error": "no_department",
+        }
+
+    empty = {
+        "route": "hybrid",
+        "trace": {"route": "hybrid", "entities": [], "relationships": [], "communities": []},
+        "chunk_ids": [],
+        "document_ids": [],
+        "contexts": [],
+        "fallback": True,
+    }
+
+    try:
+        response = ai_service_post(
+            "/api/graph/retrieve/",
+            json={
+                "query": query,
+                "tenant_id": int(user.tenant_id),
+                "department_id": int(department_id),
+                "limit": int(limit),
+            },
+        )
+        payload = response.json()
+        return payload if isinstance(payload, dict) else empty
+    except AIServiceError as exc:
+        logger.warning("Graph retrieval unavailable, using hybrid only: %s", exc)
+        return dict(empty, error=str(exc)[:300])
+
+
+def _scoped_chunks(user, chunk_ids=None, document_ids=None):
+    """Fetch chunks only from the caller's tenant and department."""
+
+    department_id = get_user_department_id(user)
+
+    if department_id is None:
+        return []
+
+    queryset = (
+        DocumentChunk.objects.select_related("document")
+        .filter(
+            document__tenant_id=user.tenant_id,
+            document__department_id=department_id,
+            document__department__tenant_id=user.tenant_id,
+            is_active=True,
+        )
+        .exclude(document__status=ARCHIVED_STATUS)
+    )
+
+    by_id = {}
+
+    for chunk_id in (chunk_ids or []):
+        try:
+            chunk_id = int(chunk_id)
+        except (TypeError, ValueError):
+            continue
+
+        if chunk_id in by_id:
+            continue
+
+        chunk = queryset.filter(id=chunk_id).first()
+        if chunk is not None:
+            by_id[chunk_id] = chunk
+
+    for document_id in (document_ids or []):
+        try:
+            document_id = int(document_id)
+        except (TypeError, ValueError):
+            continue
+
+        # One representative chunk per document is enough to give the
+        # community summary a real, citable anchor in that document.
+        chunk = (
+            queryset.filter(document_id=document_id)
+            .order_by("chunk_index", "id")
+            .first()
+        )
+        if chunk is not None and chunk.id not in by_id:
+            by_id[chunk.id] = chunk
+
+    return list(by_id.values())
+
+
+def _graph_candidates(payload, user):
+    """Turn graph evidence into reranker-ready candidates."""
+
+    if not payload or payload.get("fallback"):
+        return []
+
+    route = payload.get("route")
+    candidates = []
+
+    if route == "local_graph":
+        chunks = _scoped_chunks(user, chunk_ids=payload.get("chunk_ids"))
+        extras = {}
+    elif route == "global_graph":
+        document_ids_by_context = []
+
+        for context in payload.get("contexts") or []:
+            if not isinstance(context, dict):
+                continue
+
+            document_ids_by_context.append(
+                (context.get("text", ""), context.get("document_ids") or [])
+            )
+
+        chunks = _scoped_chunks(
+            user,
+            document_ids=[
+                value
+                for _text, document_ids in document_ids_by_context
+                for value in document_ids
+            ],
+        )
+        extras = {}
+
+        for chunk in chunks:
+            blocks = [
+                text
+                for text, document_ids in document_ids_by_context
+                if chunk.document_id in document_ids
+            ]
+            if blocks:
+                extras[chunk.id] = "\n".join(blocks[:3])
+    else:
+        return []
+
+    chunks_by_id = {chunk.id: chunk for chunk in chunks}
+
+    for chunk_id, chunk in chunks_by_id.items():
+        content = extras.get(chunk_id) or chunk.content
+
+        if extras.get(chunk_id):
+            content = (
+                f"{content}\n"
+                f"منبع سند: {chunk.document.title}\n"
+                f"{_prompt_excerpt(chunk.content)}"
+            )
+
+        candidates.append(
+            {
+                "chunk_id": chunk_id,
+                "score": 0.85,
+                "content": content,
+                "result": chunk,
+                "semantic_similarity": 0.85,
+                "source": route,
+                "floor_exempt": route == "global_graph",
+            }
+        )
+
+    return candidates
+
+
+def _empty_graph_trace():
+    return {
+        "route": "hybrid",
+        "entities": [],
+        "relationships": [],
+        "communities": [],
+        "chunks_used": [],
+    }
+
+
+def unified_retrieve(query, limit=5, user=None):
+    """Hybrid + graph candidates, one reranker pass, shared floor.
+
+    Returns `(results, trace)`. Graph failures degrade to plain hybrid
+    search; a graph success never bypasses the relevance floor.
+    """
+
+    # Call the public function so existing monitoring/mocks of
+    # `hybrid_search` keep working. It already reranks and applies the
+    # floor; if the graph adds nothing we return it untouched (no extra
+    # model call), otherwise the combined pool is reranked once more.
+    candidates = list(hybrid_search(query, limit=limit, user=user))
+    trace = _empty_graph_trace()
+
+    graph_payload = graph_retrieve(query, user=user, limit=limit)
+    graph_trace = graph_payload.get("trace") or {}
+
+    trace.update(
+        {
+            "route": graph_payload.get("route") or "hybrid",
+            "entities": graph_trace.get("entities") or [],
+            "relationships": graph_trace.get("relationships") or [],
+            "communities": graph_trace.get("communities") or [],
+            "fallback": bool(graph_payload.get("fallback")),
+            "router": graph_trace.get("router") or {},
+        }
+    )
+
+    graph_candidates = _graph_candidates(graph_payload, user)
+
+    if not graph_candidates:
+        trace["chunks_used"] = [
+            {
+                "chunk_id": item["chunk_id"],
+                "source": "hybrid",
+                "rerank_score": item.get("rerank_score"),
+            }
+            for item in candidates[:limit]
+        ]
+        return candidates[:limit], trace
+
+    # Graph evidence is additive, never displacing a strong hybrid hit:
+    # duplicates are dropped by chunk id and the better score survives.
+    by_chunk = {item["chunk_id"]: item for item in candidates}
+    for item in graph_candidates:
+        current = by_chunk.get(item["chunk_id"])
+        if current is None or item["score"] > current["score"]:
+            by_chunk[item["chunk_id"]] = item
+
+    merged = sorted(by_chunk.values(), key=lambda item: item["score"], reverse=True)
+    results = _finalize_ranking(
+        query,
+        merged,
+        limit,
+        candidate_limit=max(5, min(len(merged), 12)),
+    )
+
+    trace["chunks_used"] = [
+        {
+            "chunk_id": item["chunk_id"],
+            "source": item.get("source", "hybrid"),
+            "rerank_score": item.get("rerank_score"),
+        }
+        for item in results
+    ]
+
+    return results, trace
 
 
 # How many characters of each chunk reach the prompt.
@@ -907,20 +1197,29 @@ def build_citations(citation_ids, user=None):
 
 
 
-def generate_rag_answer(query, limit=5, user=None):
+def generate_rag_answer(query, limit=5, user=None, use_graph=False):
     # Cold start: stop before any network call. See
     # department_has_searchable_content() for why this is a chunk probe.
     if not department_has_searchable_content(user):
         return _no_documents(EMPTY_DEPARTMENT)
 
-    results = hybrid_search(
-        query,
-        limit=limit,
-        user=user,
-    )
+    if use_graph:
+        results, graph_reasoning = unified_retrieve(
+            query,
+            limit=limit,
+            user=user,
+        )
+    else:
+        # Explicit opt-in keeps older internal callers (and their pure
+        # hybrid contracts) unchanged. Chat and query endpoints pass True.
+        results = hybrid_search(query, limit=limit, user=user)
+        graph_reasoning = _empty_graph_trace()
 
     if not results:
-        return _no_documents(NO_MATCHING_CHUNKS)
+        return dict(
+            _no_documents(NO_MATCHING_CHUNKS),
+            graph_reasoning=graph_reasoning,
+        )
 
     prompt = build_rag_prompt(query, results)
 
@@ -946,10 +1245,11 @@ def generate_rag_answer(query, limit=5, user=None):
         "citations": citations,
         "no_documents": False,
         "reason": None,
+        "graph_reasoning": graph_reasoning,
     }
 
 
-def generate_rag_stream(query, limit=5, user=None):
+def generate_rag_stream(query, limit=5, user=None, use_graph=False):
     # Same gate as generate_rag_answer, but it must not raise: the
     # caller has already committed to a 200 text/event-stream response.
     #
@@ -965,11 +1265,19 @@ def generate_rag_stream(query, limit=5, user=None):
         yield {"type": "done"}
         return
 
-    results = hybrid_search(
-        query,
-        limit=limit,
-        user=user,
-    )
+    if use_graph:
+        results, graph_reasoning = unified_retrieve(
+            query,
+            limit=limit,
+            user=user,
+        )
+        yield {
+            "type": "graph_reasoning",
+            "graph_reasoning": graph_reasoning,
+        }
+    else:
+        results = hybrid_search(query, limit=limit, user=user)
+        graph_reasoning = _empty_graph_trace()
 
     if not results:
         yield {

@@ -813,3 +813,215 @@ async def write_community_hierarchy(
         "communities_written": communities_written,
         "memberships_written": memberships,
     }
+
+
+# ---------------------------------------------------------------------------
+# Retrieval: query entity lookup and bounded 1-2 hop local traversal
+# ---------------------------------------------------------------------------
+
+
+async def find_query_entities(
+    tenant_id: int,
+    department_id: int,
+    terms: list[str],
+    *,
+    limit: int = 8,
+) -> list[dict[str, Any]]:
+    """Match query tokens to entity names/aliases inside one scope.
+
+    Both the node properties and every parameter are scoped. A token from
+    another department can never match because its nodes carry a different
+    ``department_id``; the query never reads the graph unscoped.
+    """
+
+    params = scope_params(tenant_id, department_id)
+
+    clean_terms = [
+        str(term).casefold().strip()
+        for term in (terms or [])
+        if isinstance(term, str) and term.strip()
+    ][:20]
+
+    if not clean_terms:
+        return []
+
+    driver = _driver or await start_graph()
+    await ensure_schema_once()
+
+    rows, _summary, _keys = await driver.execute_query(
+        "MATCH (e:Entity) "
+        "WHERE e.tenant_id = $tenant_id AND e.department_id = $department_id "
+        "AND ("
+        "  any(term IN $terms WHERE toLower(coalesce(e.name, '')) CONTAINS term) "
+        "  OR any(term IN $terms WHERE "
+        "       any(a IN coalesce(e.aliases, []) WHERE toLower(a) CONTAINS term)) "
+        ") "
+        "RETURN e.entity_id AS key, e.name AS name, e.entity_type AS kind, "
+        "coalesce(e.document_ids, []) AS document_ids, "
+        "coalesce(e.chunk_ids, []) AS chunk_ids "
+        "ORDER BY size(coalesce(e.document_ids, [])) DESC "
+        "LIMIT $limit",
+        dict(params, terms=clean_terms, limit=max(1, min(int(limit), 20))),
+    )
+
+    return [
+        {
+            "key": row["key"],
+            "name": row["name"],
+            "kind": row.get("kind"),
+            "document_ids": [int(value) for value in row.get("document_ids", [])],
+            "chunk_ids": [int(value) for value in row.get("chunk_ids", [])],
+        }
+        for row in rows
+        if row.get("key")
+    ]
+
+
+async def local_graph_search(
+    tenant_id: int,
+    department_id: int,
+    anchors: list[dict[str, Any]],
+    *,
+    hops: int = 2,
+    per_entity: int = 8,
+) -> dict[str, Any]:
+    """Expand each anchor into a bounded, fully scoped local subgraph.
+
+    The traversal uses one fixed Cypher template. ``hops`` is validated
+    against a whitelist and only arrives as a literal in a relation-length
+    pattern; every value, including node keys, travels as a parameter.
+    """
+
+    params = scope_params(tenant_id, department_id)
+
+    if hops not in (1, 2):
+        raise GraphScopeError("hops must be 1 or 2")
+
+    clean_anchors = [
+        anchor
+        for anchor in (anchors or [])
+        if isinstance(anchor, dict) and isinstance(anchor.get("key"), str) and anchor["key"]
+    ][:10]
+
+    if not clean_anchors:
+        return {
+            "tenant_id": tenant_id,
+            "department_id": department_id,
+            "hops": hops,
+            "entities": [],
+            "relationships": [],
+            "chunk_ids": [],
+            "document_ids": [],
+        }
+
+    driver = _driver or await start_graph()
+    await ensure_schema_once()
+
+    query = (
+        "MATCH (start:Entity {"
+        "tenant_id: $tenant_id, department_id: $department_id, "
+        "entity_id: $key"
+        "}) "
+        f"MATCH path = (start)-[rels*1..{hops}]-(neighbor:Entity) "
+        "WHERE neighbor.tenant_id = $tenant_id "
+        "AND neighbor.department_id = $department_id "
+        "AND all(r IN rels WHERE "
+        "r.tenant_id = $tenant_id AND r.department_id = $department_id) "
+        "RETURN "
+        "[node IN nodes(path) | {"
+        "key: node.entity_id, name: node.name, kind: node.entity_type, "
+        "document_ids: coalesce(node.document_ids, []), "
+        "chunk_ids: coalesce(node.chunk_ids, [])"
+        "}] AS nodes, "
+        "[r IN relationships(path) | {"
+        "source: startNode(r).entity_id, target: endNode(r).entity_id, "
+        "type: type(r), document_id: r.document_id"
+        "}] AS links "
+        "ORDER BY size(nodes(path)) ASC "
+        "LIMIT $per_entity"
+    )
+
+    entities: dict[str, dict[str, Any]] = {}
+    relationships: dict[tuple, dict[str, Any]] = {}
+
+    for anchor in clean_anchors:
+        entities[anchor["key"]] = {
+            "key": anchor["key"],
+            "name": anchor.get("name", ""),
+            "kind": anchor.get("kind"),
+            "document_ids": [int(value) for value in anchor.get("document_ids", [])],
+            "chunk_ids": [int(value) for value in anchor.get("chunk_ids", [])],
+        }
+
+        rows, _summary, _keys = await driver.execute_query(
+            query,
+            dict(
+                params,
+                key=anchor["key"],
+                per_entity=max(1, min(int(per_entity), 50)),
+            ),
+        )
+
+        for row in rows:
+            for node in row.get("nodes", []):
+                key = node.get("key")
+                if not key:
+                    continue
+
+                current = entities.setdefault(
+                    key,
+                    {
+                        "key": key,
+                        "name": node.get("name", ""),
+                        "kind": node.get("kind"),
+                        "document_ids": [],
+                        "chunk_ids": [],
+                    },
+                )
+
+                for field in ("document_ids", "chunk_ids"):
+                    for value in node.get(field, []):
+                        value = int(value)
+                        if value not in current[field]:
+                            current[field].append(value)
+
+            for link in row.get("links", []):
+                signature = (
+                    link.get("source"),
+                    link.get("type"),
+                    link.get("target"),
+                    link.get("document_id"),
+                )
+                if signature in relationships:
+                    continue
+
+                relationships[signature] = {
+                    "source": link.get("source"),
+                    "type": link.get("type"),
+                    "target": link.get("target"),
+                    "document_id": int(link.get("document_id", 0) or 0),
+                }
+
+    chunk_ids: list[int] = []
+    document_ids: list[int] = []
+
+    for entity in entities.values():
+        for value in entity["chunk_ids"]:
+            if value not in chunk_ids:
+                chunk_ids.append(value)
+        for value in entity["document_ids"]:
+            if value not in document_ids:
+                document_ids.append(value)
+
+    return {
+        "tenant_id": tenant_id,
+        "department_id": department_id,
+        "hops": hops,
+        "entities": sorted(
+            entities.values(),
+            key=lambda item: (-len(item["chunk_ids"]), str(item["key"])),
+        ),
+        "relationships": list(relationships.values()),
+        "chunk_ids": chunk_ids,
+        "document_ids": document_ids,
+    }
