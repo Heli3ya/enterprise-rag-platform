@@ -326,3 +326,16 @@ cd C:\Users\heliya\enterprise-rag-platform; docker compose exec ai_service pytho
 | pgvector و beat | `.\venv\Scripts\python.exe -m pytest -q tests/test_community_summaries.py` | 5 passed |
 
 تست pgvector را جدا از `pytest tests/` اجرا کنید تا تداخل دیتابیس تست پیش نیاید.
+
+## تستهای بازیابی GraphRAG (DKH-10)
+
+| ساب تسک | دستور | نتیجهٔ مورد انتظار |
+|---|---|---|
+| ۱ — Query Router | `cd ai_service; python -m unittest -v test_query_router` | 7 OK |
+| ۲ — Local Graph Search | `cd ai_service; python -m unittest -v test_local_graph_search` | 5 OK |
+| ۳ — Global Graph Search (Map-Reduce) | `cd ai_service; python -m unittest -v test_global_graph_search` | 6 OK |
+| اندپوینت `/api/graph/retrieve/` | `cd ai_service; python -m unittest -v test_graph_retrieve_endpoint` | 6 OK |
+| ۴ — ادغام، Rerank و چت | `.\venv\Scripts\python.exe -m pytest -q tests/test_hybrid_graphrag_retrieval.py` | 13 passed |
+| رگرسیون جستوجو و چت | `.\venv\Scripts\python.exe -m pytest -q tests/test_api_services.py tests/test_api_views.py tests/test_cold_start_fallback.py tests/test_relevance_floor.py tests/test_rerank_payload.py` | 90 passed |
+
+تستهای Django را با `;` در PowerShell ۵.۱ اجرا کنید (`&&` در این نسخه معتبر نیست).

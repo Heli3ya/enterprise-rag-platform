@@ -566,6 +566,7 @@ def rag_query_view(request):
             query_text,
             limit=top_k,
             user=request.user,
+            use_graph=True,
         )
     except Exception as exc:
         return _ai_service_error_response(
@@ -579,17 +580,17 @@ def rag_query_view(request):
     # rate, and a feedback row pointing at an empty answer would only
     # pollute the training export.
     if result.get("no_documents"):
-        return Response(
-            {
-                "query_text": query_text,
-                "answer": result["answer"],
-                "citations": [],
-                "answer_id": None,
-                "no_documents": True,
-                "reason": result["reason"],
-            },
-            status=status.HTTP_200_OK,
-        )
+        payload = {
+            "query_text": query_text,
+            "answer": result["answer"],
+            "citations": [],
+            "answer_id": None,
+            "no_documents": True,
+            "reason": result["reason"],
+        }
+        if result.get("graph_reasoning"):
+            payload["graph_reasoning"] = result["graph_reasoning"]
+        return Response(payload, status=status.HTTP_200_OK)
 
     # Persist the answer so the client can rate it through
     # POST /api/chat/feedback/ using the returned `answer_id`.
@@ -608,17 +609,21 @@ def rag_query_view(request):
         is_complete=True,
     )
 
-    return Response(
-        {
-            "query_text": query_text,
-            "answer": result["answer"],
-            "citations": result["citations"],
-            "answer_id": str(answer_id),
-            "no_documents": False,
-            "reason": None,
-        },
-        status=status.HTTP_200_OK,
-    )
+    payload = {
+        "query_text": query_text,
+        "answer": result["answer"],
+        "citations": result["citations"],
+        "answer_id": str(answer_id),
+        "no_documents": False,
+        "reason": None,
+    }
+    # Optional trace of the query route and graph evidence. It is omitted
+    # entirely when the graph path did not run, so older clients and
+    # contract tests see the unchanged payload.
+    if result.get("graph_reasoning"):
+        payload["graph_reasoning"] = result["graph_reasoning"]
+
+    return Response(payload, status=status.HTTP_200_OK)
 
 
 @extend_schema(
@@ -628,8 +633,10 @@ def rag_query_view(request):
             description=(
                 "Server-sent events stream. The first event is `meta` and "
                 "carries the `answer_id` needed by "
-                "POST /api/chat/feedback/, followed by `token`, "
-                "`citations` and `done` events.\n\n"
+                "POST /api/chat/feedback/, followed by an optional "
+                "`graph_reasoning` event (route, entities, relationships "
+                "and community summaries used), then `token`, `citations` "
+                "and `done` events.\n\n"
                 "When the department has no searchable document, or "
                 "nothing matches the question, a single `no_documents` "
                 "event (`reason`: `empty_department` or `no_match`) is "
@@ -683,6 +690,7 @@ def chat_ask_view(request):
             for event in generate_rag_stream(
                 question,
                 user=request.user,
+                use_graph=True,
             ):
                 event_type = event["type"]
 
@@ -692,6 +700,17 @@ def chat_ask_view(request):
                     data = {"content": event["content"]}
                     yield (
                         "event: token\n"
+                        f"data: {json.dumps(data, ensure_ascii=False)}\n\n"
+                    )
+
+                elif event_type == "graph_reasoning":
+                    # Optional: the route chosen by the FastAPI router and
+                    # the entities/relationships/communities that actually
+                    # reached the prompt. The web client ignores unknown
+                    # events, so this is backward compatible.
+                    data = event["graph_reasoning"]
+                    yield (
+                        "event: graph_reasoning\n"
                         f"data: {json.dumps(data, ensure_ascii=False)}\n\n"
                     )
 

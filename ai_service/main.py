@@ -27,16 +27,20 @@ from community_summary import (
 from entity_resolution import as_payload, resolve_extraction
 from evaluation.scheduler import EvaluationScheduler
 from extraction import extract_batch
+from global_graph_search import global_graph_search
 from graph import (
     cleanup_document_graph,
     close_graph,
     community_graph_snapshot,
+    find_query_entities,
     graph_health,
+    local_graph_search,
     start_graph,
     upsert_extracted_graph,
     write_community_hierarchy,
 )
 from llm_client import LLMClient
+from query_router import ROUTE_GLOBAL, ROUTE_LOCAL, VALID_ROUTES, query_terms, route_query
 
 
 # Load environment variables.
@@ -503,6 +507,16 @@ class GraphCleanupRequest(BaseModel):
 class GraphCommunityRequest(BaseModel):
     tenant_id: int = Field(gt=0)
     department_id: int = Field(gt=0)
+
+
+class GraphRetrieveRequest(BaseModel):
+    query: str = Field(min_length=1, max_length=1000)
+    tenant_id: int = Field(gt=0)
+    department_id: int = Field(gt=0)
+    # Optional override for callers that already know the intended path.
+    # Normal chat traffic leaves it empty and pays only for the fast router.
+    route: str | None = Field(default=None, pattern="^(hybrid|local_graph|global_graph)$")
+    limit: int = Field(default=5, ge=1, le=20)
 
 
 class LLMRequest(BaseModel):
@@ -1008,6 +1022,117 @@ async def graph_communities_rebuild(
         "summaries_skipped": max(0, len(contexts) - len(rows)),
         "error": error,
     }
+
+
+@app.post("/api/graph/retrieve/")
+async def graph_retrieve(
+    request: GraphRetrieveRequest,
+    _: None = Depends(require_internal_token),
+):
+    """Route a question and return scoped graph evidence for the RAG prompt.
+
+    A failure in the graph path is not a failed answer: the caller falls
+    back to ordinary hybrid search. That is why the endpoint never raises
+    for graph/LLM errors and always returns a well-formed payload.
+    """
+
+    decision = route_query(request.query)
+    selected = request.route or decision["route"]
+
+    if selected not in VALID_ROUTES:
+        selected = "hybrid"
+
+    trace = {
+        "route": selected,
+        "router": decision,
+        "entities": [],
+        "relationships": [],
+        "communities": [],
+    }
+    payload = {
+        "route": selected,
+        "tenant_id": request.tenant_id,
+        "department_id": request.department_id,
+        "trace": trace,
+        "chunk_ids": [],
+        "document_ids": [],
+        "contexts": [],
+        "fallback": False,
+        "error": None,
+    }
+
+    if selected == "hybrid":
+        return payload
+
+    try:
+        if selected == ROUTE_LOCAL:
+            try:
+                hops = int(os.getenv("AI_GRAPH_LOCAL_HOPS", "2"))
+            except ValueError:
+                hops = 2
+            hops = 2 if hops not in (1, 2) else hops
+
+            anchors = await find_query_entities(
+                request.tenant_id,
+                request.department_id,
+                query_terms(request.query),
+                limit=8,
+            )
+            subgraph = await local_graph_search(
+                request.tenant_id,
+                request.department_id,
+                anchors,
+                hops=hops,
+                per_entity=request.limit * 2,
+            )
+
+            payload["chunk_ids"] = subgraph["chunk_ids"]
+            payload["document_ids"] = subgraph["document_ids"]
+            trace["entities"] = subgraph["entities"]
+            trace["relationships"] = subgraph["relationships"]
+
+        elif selected == ROUTE_GLOBAL:
+            vector = list(
+                await run_in_threadpool(encode_query_cached, request.query)
+            )
+            global_result = await global_graph_search(
+                request.query,
+                vector,
+                request.tenant_id,
+                request.department_id,
+                limit=request.limit,
+            )
+
+            payload["chunk_ids"] = []
+            payload["document_ids"] = global_result["document_ids"]
+            payload["contexts"] = global_result["contexts"]
+            trace["communities"] = [
+                {
+                    "community_id": item["community_id"],
+                    "title": item["title"],
+                    "similarity": item["similarity"],
+                    "key_points": item["key_points"],
+                    "document_ids": item["document_ids"],
+                }
+                for item in global_result["communities"]
+            ]
+
+    except Exception as exc:
+        # Neo4j and pgvector are both optional at runtime. The hybrid path
+        # is always available, so the safest answer is an empty graph
+        # contribution plus the reason, not a 500 for the whole chat.
+        message = f"{type(exc).__name__}: {exc}"[:300]
+        print(f"[ai_service] graph retrieval fallback: {message}", flush=True)
+        payload["fallback"] = True
+        payload["error"] = message
+        payload["chunk_ids"] = []
+        payload["document_ids"] = []
+        payload["contexts"] = []
+        trace["entities"] = []
+        trace["relationships"] = []
+        trace["communities"] = []
+
+    return payload
 
 
 @app.post("/api/llm/")

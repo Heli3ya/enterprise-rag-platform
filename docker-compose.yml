@@ -122,6 +122,10 @@ services:
       AI_GRAPH_SUMMARY_MAX_TOKENS: ${AI_GRAPH_SUMMARY_MAX_TOKENS:-600}
       AI_GRAPH_SUMMARY_MAX_COMMUNITIES: ${AI_GRAPH_SUMMARY_MAX_COMMUNITIES:-8}
       AI_GRAPH_SUMMARY_TIMEOUT: ${AI_GRAPH_SUMMARY_TIMEOUT:-300}
+      # Retrieval bounds: 1-2 hop local traversal and at most this many
+      # community summaries per global Map-Reduce search.
+      AI_GRAPH_LOCAL_HOPS: ${AI_GRAPH_LOCAL_HOPS:-2}
+      AI_GRAPH_GLOBAL_LIMIT: ${AI_GRAPH_GLOBAL_LIMIT:-5}
       OMP_NUM_THREADS: ${AI_TORCH_THREADS:-2}
       TOKENIZERS_PARALLELISM: "false"
       # RAG evaluation. Scheduling is off unless AI_EVAL_SCHEDULE_HOURS > 0.
