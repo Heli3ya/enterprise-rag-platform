@@ -234,6 +234,35 @@ def test_global_evidence_survives_the_chunk_calibrated_floor():
 
 
 @pytest.mark.django_db
+def test_local_graph_evidance_survives_the_chunk_calibrated_floor():
+    """A 2-hop graph path is verified provenance, not a standalone chunk.
+
+    The cross-encoder scores the chunk that completes a multi-hop answer
+    very low because it never sees the connecting relationship. Dropping
+    it by the floor produced a confidently wrong answer that cited only
+    one of the two documents.
+    """
+
+    user = UserFactory()
+    doc_a, chunk_a = make_document(user, "قرارداد آریا", "مسئول قرارداد سارا احمدی است")
+    doc_b, chunk_b = make_document(user, "پروژه الف", "پروژه الف وابسته به قرارداد آریا است")
+    payload = local_payload([chunk_a.id, chunk_b.id], [doc_a.id, doc_b.id])
+
+    def low_scores(query, results):
+        return [{**item, "rerank_score": -5.0} for item in results]
+
+    with (
+        patch("api.services.hybrid_search", return_value=[]),
+        patch("api.services.graph_retrieve", return_value=payload),
+        patch("api.services.rerank_results", side_effect=low_scores),
+    ):
+        results, _trace = unified_retrieve("ارتباط سارا احمدی و پروژه الف", user=user)
+
+    assert {item["chunk_id"] for item in results} == {chunk_a.id, chunk_b.id}
+    assert all(item["rerank_score"] == -5.0 for item in results)
+
+
+@pytest.mark.django_db
 def test_answer_cites_both_documents_for_a_multi_hop_question():
     user = UserFactory()
     doc_a, chunk_a = make_document(user, "قرارداد آریا", "شرکت آریا طرف قرارداد است")
@@ -271,6 +300,24 @@ def test_answer_cites_both_documents_for_a_multi_hop_question():
         doc_b.id,
     }
     assert result["graph_reasoning"]["route"] == "local_graph"
+
+
+@pytest.mark.django_db
+def test_hallucinated_citation_id_never_resolves_to_another_document():
+    """A citation id absent from the prompt must not become a real cite."""
+
+    user = UserFactory()
+    _doc, chunk = make_document(user, "سند اصلی", "متن اصلی")
+    other_doc, other_chunk = make_document(user, "سند بیربط", "متن بیربط")
+
+    citations = build_citations(
+        [chunk.id, other_chunk.id],
+        user=user,
+        allowed_chunk_ids=[chunk.id],
+    )
+
+    assert [item["document_id"] for item in citations] == [_doc.id]
+    assert other_doc.id not in [item["document_id"] for item in citations]
 
 
 @pytest.mark.django_db

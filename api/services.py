@@ -957,7 +957,12 @@ def _graph_candidates(payload, user):
                 "result": chunk,
                 "semantic_similarity": 0.85,
                 "source": route,
-                "floor_exempt": route == "global_graph",
+                # Both routes carry provenance verified upstream: local
+                # chunks come from a scoped 1-2 hop path and global cards
+                # from scoped community summaries. The cross-encoder floor
+                # was calibrated on standalone chunk/query pairs, so it
+                # drops the very chunk that completes a multi-hop answer.
+                "floor_exempt": route in ("local_graph", "global_graph"),
             }
         )
 
@@ -1139,7 +1144,20 @@ def extract_citation_ids(answer):
     )
 
 
-def build_citations(citation_ids, user=None):
+def build_citations(citation_ids, user=None, allowed_chunk_ids=None):
+    """Resolve citation ids to real chunks in the user's scope.
+
+    ``allowed_chunk_ids`` restricts resolution to the chunks that were
+    actually placed in the prompt. A small local model occasionally emits
+    a plausible-looking id that was never in the context; without this
+    guard it resolves to an unrelated in-scope document and the answer
+    silently cites a source it never read.
+    """
+
+    if allowed_chunk_ids is not None:
+        allowed = set(allowed_chunk_ids)
+        citation_ids = [value for value in citation_ids if value in allowed]
+
     if (
         user is None
         or not getattr(user, "is_authenticated", False)
@@ -1238,6 +1256,7 @@ def generate_rag_answer(query, limit=5, user=None, use_graph=False):
     citations = build_citations(
         extract_citation_ids(answer),
         user=user,
+        allowed_chunk_ids=[item["chunk_id"] for item in results],
     )
 
     return {
@@ -1324,6 +1343,7 @@ def generate_rag_stream(query, limit=5, user=None, use_graph=False):
     citations = build_citations(
         extract_citation_ids(full_answer),
         user=user,
+        allowed_chunk_ids=[item["chunk_id"] for item in results],
     )
 
     yield {

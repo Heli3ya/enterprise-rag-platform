@@ -335,7 +335,7 @@ cd C:\Users\heliya\enterprise-rag-platform; docker compose exec ai_service pytho
 | ۲ — Local Graph Search | `cd ai_service; python -m unittest -v test_local_graph_search` | 5 OK |
 | ۳ — Global Graph Search (Map-Reduce) | `cd ai_service; python -m unittest -v test_global_graph_search` | 6 OK |
 | اندپوینت `/api/graph/retrieve/` | `cd ai_service; python -m unittest -v test_graph_retrieve_endpoint` | 6 OK |
-| ۴ — ادغام، Rerank و چت | `.\venv\Scripts\python.exe -m pytest -q tests/test_hybrid_graphrag_retrieval.py` | 7 passed |
+| ۴ — ادغام، Rerank و چت | `.\venv\Scripts\python.exe -m pytest -q tests/test_hybrid_graphrag_retrieval.py` | 9 passed |
 | رگرسیون جستوجو و چت | `.\venv\Scripts\python.exe -m pytest -q tests/test_api_services.py tests/test_api_views.py tests/test_cold_start_fallback.py tests/test_relevance_floor.py tests/test_rerank_payload.py` | 90 passed |
 
 تستهای Django را با `;` در PowerShell ۵.۱ اجرا کنید (`&&` در این نسخه معتبر نیست).
