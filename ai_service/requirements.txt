@@ -5,6 +5,7 @@ sentence-transformers==5.7.0
 python-dotenv
 sentry-sdk
 psycopg2-binary
+redis==8.1.0
 requests
 # Async driver for the tenant-scoped Knowledge Graph (GraphRAG layer).
 neo4j==5.28.1

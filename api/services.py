@@ -560,7 +560,7 @@ def rerank_results(query, results):
     return reranked_results
 
 
-def _hybrid_candidates(query, limit=5, user=None):
+def _hybrid_candidates(query, limit=5, user=None, expansion_terms=None):
     """Fuse semantic + keyword hits into candidates, without reranking.
 
     Split out of `hybrid_search` so the graph path can add its own evidence
@@ -581,13 +581,29 @@ def _hybrid_candidates(query, limit=5, user=None):
         )
     )
 
-    keyword_results = list(
-        keyword_search(
-            query,
-            limit=initial_limit,
-            user=user,
+    # Postgres full-text search ANDs every token of a plain query. If the
+    # abbreviation "PMC" expands to "مدیریت پروژه", a single AND query
+    # would reject a document that spells out the full phrase but never
+    # uses the abbreviation. Running the expanded phrases as separate
+    # keyword probes and taking the best normalized rank keeps both
+    # spellings findable.
+    keyword_probes = [query]
+    for phrase in expansion_terms or []:
+        if phrase and phrase != query:
+            keyword_probes.append(phrase)
+
+    keyword_results = []
+    keyword_by_probe = []
+    for probe in keyword_probes[:5]:
+        probe_results = list(
+            keyword_search(
+                probe,
+                limit=initial_limit,
+                user=user,
+            )
         )
-    )
+        keyword_by_probe.append(probe_results)
+        keyword_results.extend(probe_results)
 
     semantic_similarities = {
         result.chunk_id: 1.0 - float(result.distance)
@@ -599,12 +615,14 @@ def _hybrid_candidates(query, limit=5, user=None):
     # meaning of the number.
     semantic_scores = normalize_scores(semantic_similarities)
 
-    keyword_scores = {
-        result.id: float(result.rank)
-        for result in keyword_results
-    }
-
-    keyword_scores = normalize_scores(keyword_scores)
+    keyword_scores = {}
+    for probe_results in keyword_by_probe:
+        normalized_probe = normalize_scores(
+            {result.id: float(result.rank) for result in probe_results}
+        )
+        for chunk_id, score in normalized_probe.items():
+            if score > keyword_scores.get(chunk_id, 0.0):
+                keyword_scores[chunk_id] = score
 
     all_chunk_ids = set(semantic_scores) | set(keyword_scores)
 
@@ -613,10 +631,10 @@ def _hybrid_candidates(query, limit=5, user=None):
         for result in semantic_results
     }
 
-    keyword_by_id = {
-        result.id: result
-        for result in keyword_results
-    }
+    keyword_by_id = {}
+    for result in keyword_results:
+        if result.id not in keyword_by_id:
+            keyword_by_id[result.id] = result
 
     fused_results = []
 
@@ -640,7 +658,15 @@ def _hybrid_candidates(query, limit=5, user=None):
             else result.content
         )
 
-        if query.lower() in content.lower():
+        lowered_content = content.lower()
+        literal_hit = (
+            (query or "").lower() in lowered_content
+            or any(
+                (term or "").lower() in lowered_content
+                for term in (expansion_terms or [])
+            )
+        )
+        if literal_hit:
             score += 0.2
 
         fused_results.append(
@@ -779,11 +805,127 @@ def _finalize_ranking(query, candidates, limit, candidate_limit=5):
     return kept[:limit]
 
 
-def hybrid_search(query, limit=5, user=None):
-    """Backward-compatible hybrid retrieval entry point."""
+# --- Domain Glossary & Query Expansion (DKH-11) ------------------------
+#
+# Expansion is tenant-scoped in the AI service (Redis cache + PostgreSQL
+# scoped by tenant_id/department_id). Django never reads another
+# organization's glossary and treats the expansion as a retrieval hint:
+# if the AI service is unavailable, the original query still works.
 
-    candidates = _hybrid_candidates(query, limit=limit, user=user)
-    return _finalize_ranking(query, candidates, limit, candidate_limit=5)
+
+def expand_query_for_user(query, user=None):
+    """Return the glossary-expanded query and definitions for one caller."""
+
+    fallback = {
+        "original_query": query,
+        "expanded_query": query,
+        "expansion_terms": [],
+        "definitions": [],
+        "matched_terms": [],
+        "applied": False,
+    }
+
+    if (
+        user is None
+        or not getattr(user, "is_authenticated", False)
+        or getattr(user, "tenant_id", None) is None
+    ):
+        return fallback
+
+    department_id = get_user_department_id(user)
+    if department_id is None:
+        return fallback
+
+    try:
+        response = ai_service_post(
+            "/api/glossary/expand/",
+            json={
+                "query": query,
+                "tenant_id": int(user.tenant_id),
+                "department_id": int(department_id),
+            },
+        )
+        data = response.json()
+    except (AIServiceError, ValueError) as exc:
+        logger.warning("Glossary expansion unavailable, using raw query: %s", exc)
+        return fallback
+
+    if not isinstance(data, dict):
+        return fallback
+
+    return {
+        "original_query": data.get("original_query") or query,
+        "expanded_query": data.get("expanded_query") or query,
+        "expansion_terms": [
+            str(term)
+            for term in (data.get("expansion_terms") or [])
+            if isinstance(term, str) and term.strip()
+        ],
+        "definitions": [
+            str(item)
+            for item in (data.get("definitions") or [])
+            if isinstance(item, str) and item.strip()
+        ],
+        "matched_terms": [
+            item
+            for item in (data.get("matched_terms") or [])
+            if isinstance(item, dict)
+        ],
+        "applied": bool(data.get("applied")),
+    }
+
+
+def invalidate_glossary_cache(tenant_id):
+    """Bump the tenant's Redis glossary generation after an admin write."""
+
+    if tenant_id is None:
+        return
+
+    try:
+        ai_service_post(
+            "/api/glossary/invalidate/",
+            json={"tenant_id": int(tenant_id)},
+        )
+    except AIServiceError as exc:
+        logger.warning(
+            "Glossary cache invalidation failed for tenant %s: %s",
+            tenant_id,
+            exc,
+        )
+
+
+def hybrid_search(
+    query,
+    limit=5,
+    user=None,
+    expanded_query=None,
+    expansion_terms=None,
+):
+    """Backward-compatible hybrid retrieval entry point.
+
+    When `expanded_query` is supplied by the caller it is already
+    glossary-aware; direct search endpoints omit it and get the expansion
+    here so abbreviations retrieve the documents spelling out the full
+    term with a high score.
+    """
+
+    if expanded_query is None:
+        expansion = expand_query_for_user(query, user)
+        expanded_query = expansion["expanded_query"]
+        expansion_terms = expansion["expansion_terms"]
+
+    candidates = _hybrid_candidates(
+        expanded_query,
+        limit=limit,
+        user=user,
+        expansion_terms=expansion_terms or [],
+    )
+    return _finalize_ranking(
+        expanded_query,
+        candidates,
+        limit,
+        candidate_limit=5,
+    )
 
 
 # --- GraphRAG retrieval -------------------------------------------------
@@ -979,21 +1121,40 @@ def _empty_graph_trace():
     }
 
 
-def unified_retrieve(query, limit=5, user=None):
+def unified_retrieve(
+    query,
+    limit=5,
+    user=None,
+    expanded_query=None,
+    expansion_terms=None,
+):
     """Hybrid + graph candidates, one reranker pass, shared floor.
 
     Returns `(results, trace)`. Graph failures degrade to plain hybrid
     search; a graph success never bypasses the relevance floor.
     """
 
+    if expanded_query is None:
+        expansion = expand_query_for_user(query, user)
+        expanded_query = expansion["expanded_query"]
+        expansion_terms = expansion["expansion_terms"]
+
     # Call the public function so existing monitoring/mocks of
     # `hybrid_search` keep working. It already reranks and applies the
     # floor; if the graph adds nothing we return it untouched (no extra
     # model call), otherwise the combined pool is reranked once more.
-    candidates = list(hybrid_search(query, limit=limit, user=user))
+    candidates = list(
+        hybrid_search(
+            query,
+            limit=limit,
+            user=user,
+            expanded_query=expanded_query,
+            expansion_terms=expansion_terms,
+        )
+    )
     trace = _empty_graph_trace()
 
-    graph_payload = graph_retrieve(query, user=user, limit=limit)
+    graph_payload = graph_retrieve(expanded_query, user=user, limit=limit)
     graph_trace = graph_payload.get("trace") or {}
 
     trace.update(
@@ -1030,7 +1191,7 @@ def unified_retrieve(query, limit=5, user=None):
 
     merged = sorted(by_chunk.values(), key=lambda item: item["score"], reverse=True)
     results = _finalize_ranking(
-        query,
+        expanded_query,
         merged,
         limit,
         candidate_limit=max(5, min(len(merged), 12)),
@@ -1302,16 +1463,27 @@ def generate_rag_answer(query, limit=5, user=None, use_graph=False):
     if not department_has_searchable_content(user):
         return _no_documents(EMPTY_DEPARTMENT)
 
+    expansion = expand_query_for_user(query, user)
+    expanded_query = expansion["expanded_query"]
+
     if use_graph:
         results, graph_reasoning = unified_retrieve(
             query,
             limit=limit,
             user=user,
+            expanded_query=expanded_query,
+            expansion_terms=expansion["expansion_terms"],
         )
     else:
         # Explicit opt-in keeps older internal callers (and their pure
         # hybrid contracts) unchanged. Chat and query endpoints pass True.
-        results = hybrid_search(query, limit=limit, user=user)
+        results = hybrid_search(
+            query,
+            limit=limit,
+            user=user,
+            expanded_query=expanded_query,
+            expansion_terms=expansion["expansion_terms"],
+        )
         graph_reasoning = _empty_graph_trace()
 
     if not results:
@@ -1320,11 +1492,15 @@ def generate_rag_answer(query, limit=5, user=None, use_graph=False):
             graph_reasoning=graph_reasoning,
         )
 
-    prompt = build_rag_prompt(query, results)
+    prompt = build_rag_prompt(expanded_query, results)
 
     response = ai_service_post(
         "/api/llm/",
-        json={"prompt": prompt, "max_tokens": settings.LLM_MAX_TOKENS},
+        json={
+            "prompt": prompt,
+            "max_tokens": settings.LLM_MAX_TOKENS,
+            "definitions": expansion["definitions"],
+        },
         read_timeout=settings.AI_SERVICE_LLM_READ_TIMEOUT,
     )
 
@@ -1356,13 +1532,23 @@ def generate_rag_answer(query, limit=5, user=None, use_graph=False):
             allowed_chunk_ids=allowed,
         )
 
-    return {
+    payload = {
         "answer": answer,
         "citations": citations,
         "no_documents": False,
         "reason": None,
         "graph_reasoning": graph_reasoning,
     }
+
+    if expansion["applied"]:
+        payload["glossary_expansion"] = {
+            "applied": True,
+            "original_query": expansion["original_query"],
+            "expanded_query": expanded_query,
+            "matched_terms": expansion["matched_terms"],
+        }
+
+    return payload
 
 
 def generate_rag_stream(query, limit=5, user=None, use_graph=False):
@@ -1381,18 +1567,40 @@ def generate_rag_stream(query, limit=5, user=None, use_graph=False):
         yield {"type": "done"}
         return
 
+    expansion = expand_query_for_user(query, user)
+    expanded_query = expansion["expanded_query"]
+
+    if expansion["applied"]:
+        yield {
+            "type": "glossary_expansion",
+            "glossary_expansion": {
+                "applied": True,
+                "original_query": expansion["original_query"],
+                "expanded_query": expanded_query,
+                "matched_terms": expansion["matched_terms"],
+            },
+        }
+
     if use_graph:
         results, graph_reasoning = unified_retrieve(
             query,
             limit=limit,
             user=user,
+            expanded_query=expanded_query,
+            expansion_terms=expansion["expansion_terms"],
         )
         yield {
             "type": "graph_reasoning",
             "graph_reasoning": graph_reasoning,
         }
     else:
-        results = hybrid_search(query, limit=limit, user=user)
+        results = hybrid_search(
+            query,
+            limit=limit,
+            user=user,
+            expanded_query=expanded_query,
+            expansion_terms=expansion["expansion_terms"],
+        )
         graph_reasoning = _empty_graph_trace()
 
     if not results:
@@ -1404,7 +1612,7 @@ def generate_rag_stream(query, limit=5, user=None, use_graph=False):
         yield {"type": "done"}
         return
 
-    prompt = build_rag_prompt(query, results)
+    prompt = build_rag_prompt(expanded_query, results)
     full_answer = ""
     # Graph answers are validated before they reach the UI. Tokens are
     # buffered until the end so an unreliable answer can be replaced by
@@ -1417,7 +1625,11 @@ def generate_rag_stream(query, limit=5, user=None, use_graph=False):
 
     response = ai_service_post(
         "/api/llm/stream/",
-        json={"prompt": prompt, "max_tokens": settings.LLM_MAX_TOKENS},
+        json={
+            "prompt": prompt,
+            "max_tokens": settings.LLM_MAX_TOKENS,
+            "definitions": expansion["definitions"],
+        },
         read_timeout=settings.AI_SERVICE_LLM_READ_TIMEOUT,
         stream=True,
     )

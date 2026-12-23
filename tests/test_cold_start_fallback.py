@@ -127,7 +127,14 @@ def test_retrieval_miss_skips_generation_but_still_reports_no_documents(populate
         events = list(generate_rag_stream("Unrelated question", user=populated_user))
 
     search.assert_called_once()
-    post.assert_not_called()
+    # A cheap glossary expansion probe is allowed; no LLM generation may
+    # run when retrieval found nothing.
+    generation_calls = [
+        call
+        for call in post.call_args_list
+        if "/api/llm/" in call.args[0]
+    ]
+    assert generation_calls == []
 
     assert events == [
         {

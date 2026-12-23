@@ -211,8 +211,9 @@ def test_the_answer_says_not_found_instead_of_citing_an_unrelated_chunk():
             user=user,
         )
 
-    # The model is never asked: there is nothing to answer from.
-    post.assert_not_called()
+    # The model is never asked: there is nothing to answer from. The
+    # glossary expansion probe is preprocessing, not generation.
+    assert not [c for c in post.call_args_list if "/api/llm/" in c.args[0]]
     assert result["no_documents"] is True
     assert result["reason"] == NO_MATCHING_CHUNKS
     assert result["answer"] == NO_DOCUMENTS_MESSAGE
@@ -246,7 +247,7 @@ def test_the_stream_emits_no_documents_instead_of_citing_an_unrelated_chunk():
             )
         )
 
-    post.assert_not_called()
+    assert not [c for c in post.call_args_list if "/api/llm/" in c.args[0]]
     assert events[0]["type"] == "no_documents"
     assert events[0]["reason"] == NO_MATCHING_CHUNKS
     assert events[-1] == {"type": "done"}
@@ -289,7 +290,9 @@ def test_a_relevant_answer_still_reaches_the_model():
             user=user,
         )
 
-    post.assert_called_once()
+    llm_calls = [c for c in post.call_args_list if "/api/llm/" in c.args[0]]
+    assert len(llm_calls) == 1
+    assert llm_calls[0].kwargs["json"]["definitions"] == []
     assert result["answer"] == "Thirty days. [1]"
     assert result.get("no_documents") is not True
 

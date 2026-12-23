@@ -40,6 +40,11 @@ from graph import (
     write_community_hierarchy,
 )
 from llm_client import LLMClient
+from query_expansion import (
+    expand_query,
+    inject_glossary_into_prompt,
+    invalidate_tenant_glossary,
+)
 from query_router import ROUTE_GLOBAL, ROUTE_LOCAL, VALID_ROUTES, query_terms, route_query
 
 
@@ -519,12 +524,26 @@ class GraphRetrieveRequest(BaseModel):
     limit: int = Field(default=5, ge=1, le=20)
 
 
+class GlossaryExpandRequest(BaseModel):
+    query: str = Field(min_length=1, max_length=1000)
+    tenant_id: int = Field(gt=0)
+    department_id: int | None = Field(default=None, gt=0)
+
+
+class GlossaryInvalidateRequest(BaseModel):
+    tenant_id: int = Field(gt=0)
+
+
 class LLMRequest(BaseModel):
     prompt: str = Field(min_length=1)
     # Bounds the worst-case latency on CPU-only hosts. None keeps the
     # provider default, which is what the evaluation runner relies on.
     max_tokens: int | None = Field(default=None, ge=1, le=4096)
     temperature: float | None = Field(default=None, ge=0, le=2)
+    # Organization glossary definitions matched for this question. The
+    # service injects them into the System Prompt right before the LLM
+    # call; an empty list leaves the prompt byte-identical.
+    definitions: list[str] = Field(default_factory=list, max_length=10)
 
 
 @lru_cache(maxsize=256)
@@ -1135,14 +1154,41 @@ async def graph_retrieve(
     return payload
 
 
+@app.post("/api/glossary/expand/")
+async def glossary_expand(
+    request: GlossaryExpandRequest,
+    _: None = Depends(require_internal_token),
+):
+    """Expand a question with the caller's tenant Domain Glossary."""
+
+    return await run_in_threadpool(
+        expand_query,
+        request.query,
+        request.tenant_id,
+        request.department_id,
+    )
+
+
+@app.post("/api/glossary/invalidate/")
+def glossary_invalidate(
+    request: GlossaryInvalidateRequest,
+    _: None = Depends(require_internal_token),
+):
+    """Bump the tenant's glossary cache generation after an admin write."""
+
+    return invalidate_tenant_glossary(request.tenant_id)
+
+
 @app.post("/api/llm/")
 def generate_answer(
     request: LLMRequest,
     _: None = Depends(require_internal_token),
 ):
+    prompt = inject_glossary_into_prompt(request.prompt, request.definitions)
+
     try:
         response = llm_client.generate_with_options(
-            request.prompt,
+            prompt,
             max_tokens=request.max_tokens,
             temperature=request.temperature,
             timeout=LLM_TIMEOUT,
@@ -1161,6 +1207,8 @@ def stream_answer(
     request: LLMRequest,
     _: None = Depends(require_internal_token),
 ):
+    prompt = inject_glossary_into_prompt(request.prompt, request.definitions)
+
     try:
         llm_client.check_available()
     except Exception as exc:
@@ -1172,7 +1220,7 @@ def stream_answer(
     def generate():
         try:
             for token in llm_client.stream(
-                request.prompt,
+                prompt,
                 max_tokens=request.max_tokens,
                 temperature=request.temperature,
             ):

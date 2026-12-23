@@ -315,6 +315,43 @@ const FA: Record<string, string> = {
 	Next: "بعدی",
 	Question: "پرسش",
 	Answer: "پاسخ",
+
+	// -- domain glossary --------------------------------------------
+	"Domain glossary": "واژه‌نامه تخصصی سازمان",
+	"Organization-specific terms, abbreviations and synonyms used to expand queries before search":
+		"اصطلاحات، اختصارات و مترادف‌های اختصاصی سازمان برای بسط پرسش پیش از جست‌وجو",
+	"Import Excel / CSV": "ایمپورت اکسل / CSV",
+	"Importing...": "در حال ایمپورت...",
+	"Add term": "افزودن اصطلاح",
+	"Search terms, synonyms or definitions...":
+		"جست‌وجو در اصطلاحات، مترادف‌ها یا تعاریف...",
+	"{count} terms": "{count} اصطلاح",
+	"Imported {created} new, updated {updated}, skipped {skipped}.":
+		"{created} اصطلاح جدید وارد شد، {updated} به‌روزرسانی شد، {skipped} رد شد.",
+	"Row {row}: {message}": "ردیف {row}: {message}",
+	"Could not import the glossary file. Please try again.":
+		"ایمپورت فایل واژه‌نامه انجام نشد. دوباره تلاش کنید.",
+	"Edit glossary term": "ویرایش اصطلاح",
+	"Add glossary term": "افزودن اصطلاح",
+	"Canonical term": "اصطلاح اصلی",
+	"Synonyms / abbreviations": "مترادف‌ها / اختصارات",
+	"Comma separated, e.g. PMC, PM": "با کام جدا شود، مثلاً PMC, PM",
+	"Department (optional)": "دپارتمان (اختیاری)",
+	"Entire organization": "کل سازمان",
+	Definition: "تعریف",
+	"Could not save the glossary entry. Please try again.":
+		"ذخیره اصطلاح انجام نشد. دوباره تلاش کنید.",
+	"Could not load the domain glossary. Please try again.":
+		"بارگذاری واژه‌نامه تخصصی انجام نشد. دوباره تلاش کنید.",
+	"Loading glossary...": "در حال بارگذاری واژه‌نامه...",
+	'Delete the glossary term "{term}"?': "اصطلاح «{term}» حذف شود؟",
+	"Could not delete the glossary entry. Please try again.":
+		"حذف اصطلاح انجام نشد. دوباره تلاش کنید.",
+	Actions: "اقدامات",
+	Edit: "ویرایش",
+	"Page {page} of {total}": "صفحه {page} از {total}",
+	"No glossary terms yet. Add a term or import an Excel file.":
+		"هنوز اصطلاحی ثبت نشده است. یک اصطلاح اضافه کنید یا فایل اکسل ایمپورت نمایید.",
 };
 
 /**
