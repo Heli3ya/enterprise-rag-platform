@@ -126,6 +126,10 @@ services:
       # community summaries per global Map-Reduce search.
       AI_GRAPH_LOCAL_HOPS: ${AI_GRAPH_LOCAL_HOPS:-2}
       AI_GRAPH_GLOBAL_LIMIT: ${AI_GRAPH_GLOBAL_LIMIT:-5}
+      # Domain Glossary & Query Expansion: Redis cache TTL and prompt cap.
+      REDIS_CACHE_URL: "redis://redis:6379/1"
+      AI_GLOSSARY_CACHE_SECONDS: ${AI_GLOSSARY_CACHE_SECONDS:-300}
+      AI_GLOSSARY_MAX_TERMS: ${AI_GLOSSARY_MAX_TERMS:-5}
       OMP_NUM_THREADS: ${AI_TORCH_THREADS:-2}
       TOKENIZERS_PARALLELISM: "false"
       # RAG evaluation. Scheduling is off unless AI_EVAL_SCHEDULE_HOURS > 0.
@@ -156,6 +160,8 @@ services:
       - eval_reports:/app/evaluation/reports
     depends_on:
       postgres:
+        condition: service_healthy
+      redis:
         condition: service_healthy
       neo4j:
         condition: service_healthy

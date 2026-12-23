@@ -3,6 +3,76 @@ import uuid
 
 from django.conf import settings
 from django.db import models
+from departments.models import Department
+
+
+class DomainGlossary(models.Model):
+    """An organization-approved term, abbreviation and its synonyms.
+
+    Glossary rows are tenant-scoped configuration, never document content:
+    they change how a question is expanded before retrieval, without a
+    single line of core code changing between industries.
+
+    ``department`` is nullable on purpose. NULL means "the whole
+    organization" (all departments of the tenant); a non-null department
+    restricts the entry to that department inside the same tenant. A query
+    may therefore only ever load rows whose ``tenant_id`` equals the
+    caller's tenant — an entry from another organization is invisible even
+    if it uses the exact same abbreviation.
+    """
+
+    tenant = models.ForeignKey(
+        "tenants.Tenant",
+        on_delete=models.PROTECT,
+        null=True,
+        blank=True,
+        related_name="domain_glossaries",
+    )
+    department = models.ForeignKey(
+        Department,
+        on_delete=models.CASCADE,
+        null=True,
+        blank=True,
+        related_name="domain_glossaries",
+    )
+
+    # The canonical phrase as it appears in the organization's documents.
+    term = models.CharField(max_length=255)
+    # Abbreviations and alternative spellings that should expand to `term`.
+    synonyms = models.JSONField(default=list, blank=True)
+    definition = models.TextField(blank=True, default="")
+
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ["term", "id"]
+        constraints = [
+            models.UniqueConstraint(
+                fields=["tenant", "department", "term"],
+                name="unique_glossary_term_scope",
+            ),
+            # Postgres treats NULLs as distinct in a UNIQUE constraint,
+            # so org-wide rows need their own condition-backed constraint.
+            models.UniqueConstraint(
+                fields=["tenant", "term"],
+                condition=models.Q(department__isnull=True),
+                name="unique_glossary_org_term",
+            ),
+        ]
+        indexes = [
+            models.Index(
+                fields=["tenant", "department"],
+                name="glossary_tenant_dept_idx",
+            ),
+            models.Index(
+                fields=["tenant", "term"],
+                name="glossary_tenant_term_idx",
+            ),
+        ]
+
+    def __str__(self):
+        return f"{self.term} ({self.tenant_id}:{self.department_id})"
 
 
 class AuditLog(models.Model):

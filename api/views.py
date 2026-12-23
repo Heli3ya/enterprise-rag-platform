@@ -622,6 +622,8 @@ def rag_query_view(request):
     # contract tests see the unchanged payload.
     if result.get("graph_reasoning"):
         payload["graph_reasoning"] = result["graph_reasoning"]
+    if result.get("glossary_expansion"):
+        payload["glossary_expansion"] = result["glossary_expansion"]
 
     return Response(payload, status=status.HTTP_200_OK)
 
@@ -711,6 +713,13 @@ def chat_ask_view(request):
                     data = event["graph_reasoning"]
                     yield (
                         "event: graph_reasoning\n"
+                        f"data: {json.dumps(data, ensure_ascii=False)}\n\n"
+                    )
+
+                elif event_type == "glossary_expansion":
+                    data = event["glossary_expansion"]
+                    yield (
+                        "event: glossary_expansion\n"
                         f"data: {json.dumps(data, ensure_ascii=False)}\n\n"
                     )
 

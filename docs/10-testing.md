@@ -339,3 +339,15 @@ cd C:\Users\heliya\enterprise-rag-platform; docker compose exec ai_service pytho
 | رگرسیون جستوجو و چت | `.\venv\Scripts\python.exe -m pytest -q tests/test_api_services.py tests/test_api_views.py tests/test_cold_start_fallback.py tests/test_relevance_floor.py tests/test_rerank_payload.py` | 90 passed |
 
 تستهای Django را با `;` در PowerShell ۵.۱ اجرا کنید (`&&` در این نسخه معتبر نیست).
+
+## تستهای واژه‌نامه تخصصی و بسط پرسش (DKH-11)
+
+| ساب تسک | دستور | نتیجهٔ مورد انتظار |
+|---|---|---|
+| ۱ — مدل، CRUD و ایمپورت گروهی | `.\venv\Scripts\python.exe -m pytest -q --basetemp=C:\tmp\pytest-glossary tests/test_domain_glossary.py -k "crud or bulk or model or parse_synonyms"` | 5 passed |
+| ۲ — بسط پرسش و تزریق تعریف | `cd C:\Users\heliya\enterprise-rag-platform\ai_service; python -m unittest -v test_query_expansion` | 9 OK |
+| ۲ — اتصال بسط به بازیابی و LLM | `.\venv\Scripts\python.exe -m pytest -q --basetemp=C:\tmp\pytest-glossary tests/test_domain_glossary.py -k "expand_query or hybrid_search or rag_answer"` | 3 passed |
+| ۳ — پنل ادمین Next.js | `cd C:\Users\heliya\enterprise-rag-platform\frontend; npx playwright test e2e/admin-glossary.spec.ts --output=C:\tmp\pw-glossary --trace=off` | 3 passed |
+| ۳ — واحد و تایپ فرانت | `cd C:\Users\heliya\enterprise-rag-platform\frontend; npm run test:unit; npx tsc --noEmit; npx biome check components/admin/GlossaryManager.tsx app/admin/page.tsx lib/i18n.ts` | بدون خطا |
+
+> نکته: پرچم `--basetemp` از پاک‌سازی خودکار پوشه موقت قدیمی pytest جلوگیری می‌کند و در محیطهای محدود لازم است.

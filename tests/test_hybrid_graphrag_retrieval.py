@@ -293,7 +293,8 @@ def test_answer_cites_both_documents_for_a_multi_hop_question():
             use_graph=True,
         )
 
-    assert post.call_count == 1
+    # One LLM call; the extra preprocessing call is the glossary probe.
+    assert len([c for c in post.call_args_list if "/api/llm/" in c.args[0]]) == 1
     assert post.call_args.args[0] == "/api/llm/"
     assert {item["document_id"] for item in result["citations"]} == {
         doc_a.id,

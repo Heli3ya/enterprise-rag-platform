@@ -5,6 +5,11 @@ from rest_framework_simplejwt.views import (
 
 from accounts.views import LoginView
 
+from .glossary_views import (
+    glossary_detail,
+    glossary_import,
+    glossary_list_create,
+)
 from .views import (
     create_embeddings,
     semantic_search_view,
@@ -42,5 +47,16 @@ urlpatterns = [
         "admin/quality-feedback/",
         quality_feedback_view,
         name="quality_feedback",
+    ),
+    path("glossary/", glossary_list_create, name="glossary_list_create"),
+    path(
+        "glossary/import/",
+        glossary_import,
+        name="glossary_import",
+    ),
+    path(
+        "glossary/<int:pk>/",
+        glossary_detail,
+        name="glossary_detail",
     ),
 ]

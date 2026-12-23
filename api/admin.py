@@ -1,10 +1,30 @@
 from django.contrib import admin
 from django.core.cache import cache
 
-from .models import AnswerFeedback, ChatAnswer, RateLimitConfig
+from .models import AnswerFeedback, ChatAnswer, DomainGlossary, RateLimitConfig
 
 
 CONFIG_CACHE_KEY = "rate_limit_config:chat"
+
+
+@admin.register(DomainGlossary)
+class DomainGlossaryAdmin(admin.ModelAdmin):
+    list_display = ("term", "tenant", "department", "updated_at")
+    list_filter = ("tenant", "department")
+    search_fields = ("term", "definition", "synonyms")
+
+    def save_model(self, request, obj, form, change):
+        super().save_model(request, obj, form, change)
+        from .glossary_views import _invalidate_glossary_cache
+
+        _invalidate_glossary_cache(obj.tenant_id)
+
+    def delete_model(self, request, obj):
+        tenant_id = obj.tenant_id
+        super().delete_model(request, obj)
+        from .glossary_views import _invalidate_glossary_cache
+
+        _invalidate_glossary_cache(tenant_id)
 
 
 @admin.register(RateLimitConfig)

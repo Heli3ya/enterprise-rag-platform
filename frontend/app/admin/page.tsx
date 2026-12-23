@@ -14,6 +14,7 @@ import {
 	XAxis,
 	YAxis,
 } from "recharts";
+import GlossaryManager from "../../components/admin/GlossaryManager";
 import NegativeFeedbackGrid from "../../components/admin/NegativeFeedbackGrid";
 import QualityTrendChart from "../../components/admin/QualityTrendChart";
 import { useT } from "../../components/PreferencesProvider";
@@ -400,6 +401,8 @@ export default function AdminDashboardPage() {
 						</p>
 					)}
 				</section>
+
+				<GlossaryManager departments={analytics.departments} />
 
 				<NegativeFeedbackGrid departments={analytics.departments} />
 			</div>
