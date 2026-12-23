@@ -121,7 +121,7 @@ async function mockAdminSurface(
 		});
 	});
 
-	await page.route(/\/glossary\/(?:\d+\/)?/, async (route) => {
+	await page.route(/\/glossary\/(?:\d+\/)?(?:\?.*)?$/, async (route) => {
 		const url = new URL(route.request().url());
 		const method = route.request().method();
 
@@ -182,7 +182,7 @@ test("the glossary table is searchable and shows synonyms", async ({ page }) => 
 	await page.getByTestId("glossary-search").fill("HRC");
 	await expect(page.getByTestId("glossary-row")).toHaveCount(1);
 	await expect(page.getByTestId("glossary-row")).toContainText("قرارداد منابع انسانی");
-	expect(glossaryUrl?.searchParams.get("search")).toBe("HRC");
+	expect((glossaryUrl as URL | null)?.searchParams.get("search")).toBe("HRC");
 });
 
 test("the add form posts term, synonyms and definition", async ({ page }) => {
@@ -206,8 +206,9 @@ test("the add form posts term, synonyms and definition", async ({ page }) => {
 	await page.getByTestId("glossary-save-button").click();
 
 	await expect(page.getByTestId("glossary-form")).toBeHidden();
-	expect(saved?.method).toBe("POST");
-	expect(saved?.body).toEqual({
+	const savedEntry = saved as { method: string; body: unknown } | null;
+	expect(savedEntry?.method).toBe("POST");
+	expect(savedEntry?.body).toEqual({
 		term: "مدیریت پروژه",
 		synonyms: "PMC, PM",
 		definition: "فرآیند کنترل پروژه",

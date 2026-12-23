@@ -202,12 +202,18 @@ export default function GlossaryManager({ departments }: Props) {
 		formData.append("file", file);
 
 		try {
-			const response = await api.post<ImportSummary>(
+			const response = await api.post<Partial<ImportSummary>>(
 				"/glossary/import/",
 				formData,
 				{ headers: { "Content-Type": "multipart/form-data" } },
 			);
-			setImportSummary(response.data);
+			const data = response.data ?? {};
+			setImportSummary({
+				created: Number(data.created) || 0,
+				updated: Number(data.updated) || 0,
+				skipped: Number(data.skipped) || 0,
+				errors: Array.isArray(data.errors) ? data.errors : [],
+			});
 			setPage(1);
 			await loadEntries();
 		} catch (err) {
