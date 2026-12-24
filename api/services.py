@@ -196,13 +196,84 @@ def ai_service_post(
     ) from last_error
 
 
-def generate_embeddings(texts):
+def generate_embeddings(
+    texts,
+    tenant_id=None,
+    model_version_id=None,
+    return_model_name=False,
+):
+    payload = {"texts": texts}
+    if tenant_id is not None:
+        payload["tenant_id"] = int(tenant_id)
+    if model_version_id is not None:
+        payload["model_version_id"] = int(model_version_id)
+
     response = ai_service_post(
         "/api/embed/",
-        json={"texts": texts},
+        json=payload,
     )
     data = response.json()
+    model_name = data.get("model_name") or getattr(
+        settings,
+        "EMBEDDING_BASE_MODEL_NAME",
+        "intfloat/multilingual-e5-small",
+    )
+    if return_model_name:
+        return data["embeddings"], data["dimension"], model_name
     return data["embeddings"], data["dimension"]
+
+
+def train_tenant_lora_adapter(
+    *,
+    tenant_id,
+    version,
+    dataset_key,
+    base_model_name=None,
+    epochs=None,
+    learning_rate=None,
+    lora_r=None,
+):
+    """Call the AI service to train and store one tenant LoRA adapter."""
+
+    payload = {
+        "tenant_id": int(tenant_id),
+        "version": int(version),
+        "dataset_key": dataset_key,
+    }
+    if base_model_name:
+        payload["base_model_name"] = base_model_name
+    if epochs is not None:
+        payload["epochs"] = int(epochs)
+    if learning_rate is not None:
+        payload["learning_rate"] = float(learning_rate)
+    if lora_r is not None:
+        payload["lora_r"] = int(lora_r)
+
+    response = ai_service_post(
+        "/api/embedding/train/",
+        json=payload,
+        read_timeout=getattr(settings, "AI_EMBEDDING_TRAIN_TIMEOUT", 900),
+    )
+    return response.json()
+
+
+def invalidate_embedding_adapter_cache(tenant_id):
+    """Bump the tenant's active-adapter pointer generation in the AI service."""
+
+    if tenant_id is None:
+        return
+
+    try:
+        ai_service_post(
+            "/api/embedding/invalidate/",
+            json={"tenant_id": int(tenant_id)},
+        )
+    except AIServiceError as exc:
+        logger.warning(
+            "Embedding adapter cache invalidation failed for tenant %s: %s",
+            tenant_id,
+            exc,
+        )
 
 
 def extract_graph_entities(chunks, *, tenant_id, department_id):

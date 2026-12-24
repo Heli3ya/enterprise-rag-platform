@@ -205,7 +205,20 @@ class Embedding(models.Model):
     created_at = models.DateTimeField(auto_now_add=True)
 
     class Meta:
+        constraints = [
+            # One vector per chunk per model version. Re-indexing writes a
+            # new model_name beside the active one, and re-running the same
+            # job must update instead of duplicating.
+            models.UniqueConstraint(
+                fields=["chunk", "model_name"],
+                name="unique_chunk_embedding_model",
+            ),
+        ]
         indexes = [
+            models.Index(
+                fields=["model_name"],
+                name="embedding_model_name_idx",
+            ),
             HnswIndex(
                 name="embedding_vector_hnsw_idx",
                 fields=["embedding_vector"],
@@ -217,6 +230,89 @@ class Embedding(models.Model):
 
     def __str__(self):
         return f"{self.chunk} - {self.model_name}"
+
+
+class TenantEmbeddingModel(models.Model):
+    """One versioned LoRA adapter trained on a tenant's own data.
+
+    The base embedding model stays shared and immutable. Each row points
+    at the versioned adapter files in object storage and at the matching
+    vectors in `Embedding` (whose `model_name` equals `name`). Exactly one
+    row per tenant can be active; switching is a single transaction after
+    the background re-index has completed.
+    """
+
+    STATUS_PENDING = "pending"
+    STATUS_TRAINING = "training"
+    STATUS_READY = "ready"
+    STATUS_REINDEXING = "reindexing"
+    STATUS_ACTIVE = "active"
+    STATUS_FAILED = "failed"
+    STATUS_ARCHIVED = "archived"
+
+    STATUS_CHOICES = (
+        (STATUS_PENDING, "Pending"),
+        (STATUS_TRAINING, "Training"),
+        (STATUS_READY, "Ready"),
+        (STATUS_REINDEXING, "Re-indexing"),
+        (STATUS_ACTIVE, "Active"),
+        (STATUS_FAILED, "Failed"),
+        (STATUS_ARCHIVED, "Archived"),
+    )
+
+    tenant = models.ForeignKey(
+        "tenants.Tenant",
+        on_delete=models.CASCADE,
+        related_name="embedding_models",
+    )
+    version = models.PositiveIntegerField()
+    name = models.CharField(max_length=100)
+    base_model_name = models.CharField(max_length=200)
+    adapter_key = models.CharField(max_length=500, blank=True, default="")
+    adapter_sha256 = models.CharField(max_length=64, blank=True, default="")
+    dataset_key = models.CharField(max_length=500, blank=True, default="")
+    dataset_size = models.PositiveIntegerField(default=0)
+    status = models.CharField(
+        max_length=20,
+        choices=STATUS_CHOICES,
+        default=STATUS_PENDING,
+    )
+    is_active = models.BooleanField(default=False)
+    progress_total = models.PositiveIntegerField(default=0)
+    progress_processed = models.PositiveIntegerField(default=0)
+    metrics = models.JSONField(default=dict, blank=True)
+    error_message = models.TextField(blank=True, default="")
+    created_at = models.DateTimeField(auto_now_add=True)
+    trained_at = models.DateTimeField(null=True, blank=True)
+    activated_at = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        ordering = ["-version", "-id"]
+        constraints = [
+            models.UniqueConstraint(
+                fields=["tenant", "version"],
+                name="unique_tenant_embedding_model_version",
+            ),
+            models.UniqueConstraint(
+                fields=["tenant"],
+                condition=models.Q(is_active=True),
+                name="one_active_embedding_model_per_tenant",
+            ),
+        ]
+        indexes = [
+            models.Index(
+                fields=["tenant", "is_active"],
+                name="tenant_embedding_active_idx",
+            ),
+            models.Index(
+                fields=["tenant", "status"],
+                name="tenant_embedding_status_idx",
+            ),
+        ]
+
+    def __str__(self):
+        state = "active" if self.is_active else self.status
+        return f"tenant {self.tenant_id} - v{self.version} ({state})"
 
 
 class SearchQuery(models.Model):

@@ -351,3 +351,19 @@ cd C:\Users\heliya\enterprise-rag-platform; docker compose exec ai_service pytho
 | ۳ — واحد و تایپ فرانت | `cd C:\Users\heliya\enterprise-rag-platform\frontend; npm run test:unit; npx tsc --noEmit; npx biome check components/admin/GlossaryManager.tsx app/admin/page.tsx lib/i18n.ts` | بدون خطا |
 
 > نکته: پرچم `--basetemp` از پاک‌سازی خودکار پوشه موقت قدیمی pytest جلوگیری می‌کند و در محیطهای محدود لازم است.
+
+## تست‌های Fine-tuning آداپتور Embedding سازمان (DKH-12)
+
+> پیش از اجرا، متغیرهای پراکسی بدون Scheme را در PowerShell خالی کنید (توضیح در ابتدای همین سند). همهٔ دستورها با `;` نوشته شده‌اند چون PowerShell 5.1 عملگر `&&` را نمی‌شناسد.
+
+| ساب تسک | دستور | نتیجهٔ مورد انتظار |
+|---|---|---|
+| ۱ — تولید دیتاست از اسناد و Feedback | `.\venv\Scripts\python.exe -m pytest -q --basetemp=C:\tmp\pytest-dkh12 tests/test_tenant_embedding_models.py -k "build_dataset or dataset_generation or dataset_rejects"` | 3 passed |
+| ۱ — اجرای CLI روی سازمان نمونه | `.\venv\Scripts\python.exe manage.py build_embedding_dataset --tenant-id 1 --version 1 --max-chunks 20` | خروجی JSON با `dataset_key` و `counts` |
+| ۲ — تسک آموزش، ثبت نسخه و Object Storage (Django) | `.\venv\Scripts\python.exe -m pytest -q --basetemp=C:\tmp\pytest-dkh12 tests/test_tenant_embedding_models.py -k "train_task or model_version"` | 3 passed |
+| ۲ — آموزش LoRA و آپلود نسخه‌دار (AI service) | `cd C:\Users\heliya\enterprise-rag-platform\ai_service; python -m unittest -v test_lora_training` | 7 OK |
+| ۳ — قرارداد Django↔AI و ذخیرهٔ `model_name` | `.\venv\Scripts\python.exe -m pytest -q --basetemp=C:\tmp\pytest-dkh12 tests/test_tenant_embedding_models.py -k "generate_embeddings or embedding_batch"` | 2 passed |
+| ۳ — بارگذاری پویا، Fallback و بررسی SHA-256 (AI service) | `cd C:\Users\heliya\enterprise-rag-platform\ai_service; python -m unittest -v test_tenant_embedding_adapters` | 13 OK |
+| ۴ — Re-index بدون قطعی، فعال‌سازی اتمیک، Rollback و API ادمین | `.\venv\Scripts\python.exe -m pytest -q --basetemp=C:\tmp\pytest-dkh12 tests/test_tenant_embedding_models.py -k "reindex or admin_embedding or admin_activate or rollback"` | 5 passed |
+| ۴ — کل تست‌های DKH-12 (Django) | `.\venv\Scripts\python.exe -m pytest -q --basetemp=C:\tmp\pytest-dkh12 tests/test_tenant_embedding_models.py` | 13 passed |
+| رگرسیون مسیرهای Embedding | `.\venv\Scripts\python.exe -m pytest -q --basetemp=C:\tmp\pytest-dkh12-reg tests/test_cleanup_trigger.py tests/test_cleanup_search.py tests/test_email_extraction.py tests/test_graph_extraction_pipeline.py tests/test_ocr_extraction.py tests/test_tabular_extraction.py` | 65 passed |
