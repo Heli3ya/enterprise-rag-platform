@@ -12,3 +12,7 @@ neo4j==5.28.1
 # Pinned explicitly: community detection uses a fixed-seed Louvain
 # implementation and the pin keeps container/test resolution identical.
 networkx==3.7
+# DKH-12: LoRA fine-tuning and S3/MinIO object storage for adapters.
+peft==0.22.0
+accelerate==1.16.0
+boto3==1.45.7

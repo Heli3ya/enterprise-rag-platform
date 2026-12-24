@@ -31,6 +31,20 @@ services:
       timeout: 5s
       retries: 5
 
+  minio:
+    image: bitnamilegacy/minio:latest
+    restart: unless-stopped
+    environment:
+      MINIO_ROOT_USER: ${OBJECT_STORAGE_ACCESS_KEY:-minioadmin}
+      MINIO_ROOT_PASSWORD: ${OBJECT_STORAGE_SECRET_KEY:-minioadmin}
+      MINIO_ACCESS_KEY: ${OBJECT_STORAGE_ACCESS_KEY:-minioadmin}
+      MINIO_SECRET_KEY: ${OBJECT_STORAGE_SECRET_KEY:-minioadmin}
+    ports:
+      - "127.0.0.1:9000:9000"
+      - "127.0.0.1:9001:9001"
+    volumes:
+      - minio_data:/bitnami/minio/data
+
   neo4j:
     image: neo4j:5.26-community
     restart: unless-stopped
@@ -155,6 +169,25 @@ services:
       NEO4J_PASSWORD: ${NEO4J_PASSWORD:-graph-change-me}
       NEO4J_MAX_POOL_SIZE: ${NEO4J_MAX_POOL_SIZE:-10}
       NEO4J_HEALTH_TIMEOUT: ${NEO4J_HEALTH_TIMEOUT:-3}
+      # DKH-12: object storage + LoRA adapter loading/training bounds.
+      OBJECT_STORAGE_BACKEND: ${OBJECT_STORAGE_BACKEND:-s3}
+      OBJECT_STORAGE_BUCKET: ${OBJECT_STORAGE_BUCKET:-rag-models}
+      OBJECT_STORAGE_ENDPOINT: ${OBJECT_STORAGE_ENDPOINT:-http://minio:9000}
+      OBJECT_STORAGE_ACCESS_KEY: ${OBJECT_STORAGE_ACCESS_KEY:-minioadmin}
+      OBJECT_STORAGE_SECRET_KEY: ${OBJECT_STORAGE_SECRET_KEY:-minioadmin}
+      OBJECT_STORAGE_REGION: ${OBJECT_STORAGE_REGION:-us-east-1}
+      AI_LORA_R: ${AI_LORA_R:-8}
+      AI_LORA_ALPHA: ${AI_LORA_ALPHA:-16}
+      AI_LORA_DROPOUT: ${AI_LORA_DROPOUT:-0.05}
+      AI_LORA_EPOCHS: ${AI_LORA_EPOCHS:-1}
+      AI_LORA_LEARNING_RATE: ${AI_LORA_LEARNING_RATE:-0.0002}
+      AI_LORA_BATCH_SIZE: ${AI_LORA_BATCH_SIZE:-2}
+      AI_LORA_MAX_STEPS: ${AI_LORA_MAX_STEPS:-40}
+      AI_LORA_MAX_LENGTH: ${AI_LORA_MAX_LENGTH:-256}
+      AI_ADAPTER_POINTER_TTL: ${AI_ADAPTER_POINTER_TTL:-30}
+      AI_ADAPTER_CACHE_SIZE: ${AI_ADAPTER_CACHE_SIZE:-4}
+      AI_ADAPTER_CACHE_DIR: ${AI_ADAPTER_CACHE_DIR:-/tmp/rag-adapters}
+      AI_EMBEDDING_TRAIN_TIMEOUT: ${AI_EMBEDDING_TRAIN_TIMEOUT:-900}
     volumes:
       - ai_model_cache:/app/.cache/huggingface
       - eval_reports:/app/evaluation/reports
@@ -165,6 +198,8 @@ services:
         condition: service_healthy
       neo4j:
         condition: service_healthy
+      minio:
+        condition: service_started
     healthcheck:
       # /health answers as soon as the process is up; the models keep
       # loading in the background and report their state in the payload.
@@ -207,6 +242,19 @@ services:
       OCR_DPI: ${OCR_DPI:-150}
       OCR_TIMEOUT: ${OCR_TIMEOUT:-120}
       OCR_MAX_PAGES: ${OCR_MAX_PAGES:-20}
+      EMBEDDING_DATASET_MAX_CHUNKS: ${EMBEDDING_DATASET_MAX_CHUNKS:-200}
+      EMBEDDING_QUESTIONS_PER_CHUNK: ${EMBEDDING_QUESTIONS_PER_CHUNK:-2}
+      EMBEDDING_HARD_NEGATIVES: ${EMBEDDING_HARD_NEGATIVES:-2}
+      EMBEDDING_HARD_NEGATIVE_POOL: ${EMBEDDING_HARD_NEGATIVE_POOL:-80}
+      EMBEDDING_MIN_DATASET_PAIRS: ${EMBEDDING_MIN_DATASET_PAIRS:-4}
+      EMBEDDING_REINDEX_BATCH_SIZE: ${EMBEDDING_REINDEX_BATCH_SIZE:-32}
+      AI_EMBEDDING_TRAIN_TIMEOUT: ${AI_EMBEDDING_TRAIN_TIMEOUT:-900}
+      OBJECT_STORAGE_BACKEND: ${OBJECT_STORAGE_BACKEND:-s3}
+      OBJECT_STORAGE_BUCKET: ${OBJECT_STORAGE_BUCKET:-rag-models}
+      OBJECT_STORAGE_ENDPOINT: ${OBJECT_STORAGE_ENDPOINT:-http://minio:9000}
+      OBJECT_STORAGE_ACCESS_KEY: ${OBJECT_STORAGE_ACCESS_KEY:-minioadmin}
+      OBJECT_STORAGE_SECRET_KEY: ${OBJECT_STORAGE_SECRET_KEY:-minioadmin}
+      OBJECT_STORAGE_REGION: ${OBJECT_STORAGE_REGION:-us-east-1}
     ports:
       - "127.0.0.1:8000:8000"
     volumes:
@@ -216,6 +264,8 @@ services:
         condition: service_healthy
       redis:
         condition: service_healthy
+      minio:
+        condition: service_started
       # The API must not wait for the AI models: login, uploads and the
       # admin dashboard have to work while the models are still loading.
       ai_service:
@@ -270,6 +320,19 @@ services:
       OCR_DPI: ${OCR_DPI:-150}
       OCR_TIMEOUT: ${OCR_TIMEOUT:-120}
       OCR_MAX_PAGES: ${OCR_MAX_PAGES:-20}
+      EMBEDDING_DATASET_MAX_CHUNKS: ${EMBEDDING_DATASET_MAX_CHUNKS:-200}
+      EMBEDDING_QUESTIONS_PER_CHUNK: ${EMBEDDING_QUESTIONS_PER_CHUNK:-2}
+      EMBEDDING_HARD_NEGATIVES: ${EMBEDDING_HARD_NEGATIVES:-2}
+      EMBEDDING_HARD_NEGATIVE_POOL: ${EMBEDDING_HARD_NEGATIVE_POOL:-80}
+      EMBEDDING_MIN_DATASET_PAIRS: ${EMBEDDING_MIN_DATASET_PAIRS:-4}
+      EMBEDDING_REINDEX_BATCH_SIZE: ${EMBEDDING_REINDEX_BATCH_SIZE:-32}
+      AI_EMBEDDING_TRAIN_TIMEOUT: ${AI_EMBEDDING_TRAIN_TIMEOUT:-900}
+      OBJECT_STORAGE_BACKEND: ${OBJECT_STORAGE_BACKEND:-s3}
+      OBJECT_STORAGE_BUCKET: ${OBJECT_STORAGE_BUCKET:-rag-models}
+      OBJECT_STORAGE_ENDPOINT: ${OBJECT_STORAGE_ENDPOINT:-http://minio:9000}
+      OBJECT_STORAGE_ACCESS_KEY: ${OBJECT_STORAGE_ACCESS_KEY:-minioadmin}
+      OBJECT_STORAGE_SECRET_KEY: ${OBJECT_STORAGE_SECRET_KEY:-minioadmin}
+      OBJECT_STORAGE_REGION: ${OBJECT_STORAGE_REGION:-us-east-1}
     volumes:
       - media_data:/app/media
     depends_on:
@@ -277,6 +340,8 @@ services:
         condition: service_healthy
       redis:
         condition: service_healthy
+      minio:
+        condition: service_started
       ai_service:
         condition: service_started
     command:
@@ -284,6 +349,60 @@ services:
       - -A
       - config
       - worker
+      - --loglevel=info
+      - --concurrency=1
+
+  celery_worker_training:
+    image: enterprise-rag-django:latest
+    build:
+      context: .
+      dockerfile: Dockerfile
+    restart: unless-stopped
+    env_file:
+      - .env
+    environment:
+      DJANGO_DEBUG: "False"
+      DJANGO_ALLOWED_HOSTS: "localhost,127.0.0.1,django"
+      DB_HOST: postgres
+      DB_PORT: "5432"
+      REDIS_CACHE_URL: "redis://redis:6379/1"
+      CELERY_BROKER_URL: "redis://redis:6379/0"
+      CELERY_RESULT_BACKEND: "redis://redis:6379/0"
+      AI_SERVICE_URL: "http://ai_service:8001"
+      AI_INTERNAL_TOKEN: ${AI_INTERNAL_TOKEN:-}
+      AI_SERVICE_READ_TIMEOUT: ${AI_SERVICE_READ_TIMEOUT:-120}
+      AI_SERVICE_LLM_READ_TIMEOUT: ${AI_SERVICE_LLM_READ_TIMEOUT:-600}
+      AI_EMBEDDING_TRAIN_TIMEOUT: ${AI_EMBEDDING_TRAIN_TIMEOUT:-900}
+      EMBEDDING_DATASET_MAX_CHUNKS: ${EMBEDDING_DATASET_MAX_CHUNKS:-200}
+      EMBEDDING_QUESTIONS_PER_CHUNK: ${EMBEDDING_QUESTIONS_PER_CHUNK:-2}
+      EMBEDDING_HARD_NEGATIVES: ${EMBEDDING_HARD_NEGATIVES:-2}
+      EMBEDDING_HARD_NEGATIVE_POOL: ${EMBEDDING_HARD_NEGATIVE_POOL:-80}
+      EMBEDDING_MIN_DATASET_PAIRS: ${EMBEDDING_MIN_DATASET_PAIRS:-4}
+      EMBEDDING_REINDEX_BATCH_SIZE: ${EMBEDDING_REINDEX_BATCH_SIZE:-32}
+      OBJECT_STORAGE_BACKEND: ${OBJECT_STORAGE_BACKEND:-s3}
+      OBJECT_STORAGE_BUCKET: ${OBJECT_STORAGE_BUCKET:-rag-models}
+      OBJECT_STORAGE_ENDPOINT: ${OBJECT_STORAGE_ENDPOINT:-http://minio:9000}
+      OBJECT_STORAGE_ACCESS_KEY: ${OBJECT_STORAGE_ACCESS_KEY:-minioadmin}
+      OBJECT_STORAGE_SECRET_KEY: ${OBJECT_STORAGE_SECRET_KEY:-minioadmin}
+      OBJECT_STORAGE_REGION: ${OBJECT_STORAGE_REGION:-us-east-1}
+    volumes:
+      - media_data:/app/media
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      minio:
+        condition: service_started
+      ai_service:
+        condition: service_started
+    command:
+      - celery
+      - -A
+      - config
+      - worker
+      - -Q
+      - training
       - --loglevel=info
       - --concurrency=1
 
@@ -329,3 +448,4 @@ volumes:
   ai_model_cache:
   ollama_data:
   eval_reports:
+  minio_data:

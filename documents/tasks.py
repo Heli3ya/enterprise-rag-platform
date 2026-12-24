@@ -1,6 +1,8 @@
 import hashlib
 import logging
 from celery import shared_task
+from django.conf import settings
+from django.core.cache import cache
 from django.db import transaction
 from django.utils import timezone
 
@@ -18,6 +20,7 @@ from .models import (
     Embedding,
     GraphCommunityRebuildState,
     GraphCommunitySummary,
+    TenantEmbeddingModel,
 )
 from .chunking import chunk_text
 from .cleanup import purge_superseded_versions
@@ -243,7 +246,29 @@ def generate_embedding_batch(document_id: int, chunk_ids: list[int]):
 
     texts = [chunk.content for chunk in chunks]
 
-    vectors, dimension = generate_embeddings(texts)
+    tenant_id = (
+        Document.objects
+        .filter(id=document_id)
+        .values_list("tenant_id", flat=True)
+        .first()
+    )
+
+    embedding_result = generate_embeddings(
+        texts,
+        tenant_id=tenant_id,
+        return_model_name=True,
+    )
+    if len(embedding_result) == 3:
+        vectors, dimension, model_name = embedding_result
+    else:
+        # Backward compatibility for callers/tests that mock the old
+        # two-value return shape.
+        vectors, dimension = embedding_result
+        model_name = getattr(
+            settings,
+            "EMBEDDING_BASE_MODEL_NAME",
+            "intfloat/multilingual-e5-small",
+        )
 
     if len(vectors) != len(chunks):
         raise ValueError(
@@ -254,7 +279,7 @@ def generate_embedding_batch(document_id: int, chunk_ids: list[int]):
         Embedding(
             chunk=chunk,
             embedding_vector=vector,
-            model_name="intfloat/multilingual-e5-small",
+            model_name=model_name,
         )
         for chunk, vector in zip(chunks, vectors)
     ]
@@ -696,3 +721,266 @@ def schedule_community_rebuilds():
         enqueued += 1
 
     return {"scopes": len(scopes), "enqueued": enqueued}
+
+
+# --- Tenant embedding model pipeline (DKH-12) ---------------------------
+
+
+@shared_task(
+    name="documents.build_tenant_embedding_dataset",
+    autoretry_for=(Exception,),
+    retry_backoff=True,
+    retry_backoff_max=120,
+    retry_kwargs={"max_retries": 2},
+)
+def build_tenant_embedding_dataset(tenant_id: int, version: int = 1):
+    """Subtask 1 entry point: build and store one tenant's dataset."""
+
+    from .embedding_dataset import build_training_dataset, store_dataset
+
+    rows, stats = build_training_dataset(tenant_id, version=version)
+    stored = store_dataset(tenant_id, version, rows, stats)
+    return {
+        "tenant_id": int(tenant_id),
+        "version": int(version),
+        "dataset_key": stored["dataset_key"],
+        "dataset_sha256": stored["dataset_sha256"],
+        "counts": stored["counts"],
+        "stats": stats,
+    }
+
+
+@shared_task(
+    name="documents.train_tenant_embedding_model",
+    autoretry_for=(Exception,),
+    retry_backoff=True,
+    retry_backoff_max=300,
+    retry_kwargs={"max_retries": 2},
+)
+def train_tenant_embedding_model(model_id: int):
+    """Subtask 2: build dataset -> LoRA train -> upload adapter -> enqueue reindex."""
+
+    from api.services import train_tenant_lora_adapter
+
+    from .embedding_dataset import (
+        DatasetBuildError,
+        build_training_dataset,
+        store_dataset,
+    )
+
+    try:
+        model = TenantEmbeddingModel.objects.get(id=model_id)
+    except TenantEmbeddingModel.DoesNotExist:
+        return {"model_id": model_id, "skipped": "missing"}
+
+    if model.status not in (
+        TenantEmbeddingModel.STATUS_PENDING,
+        TenantEmbeddingModel.STATUS_FAILED,
+    ):
+        return {"model_id": model_id, "skipped": model.status}
+
+    model.status = TenantEmbeddingModel.STATUS_TRAINING
+    model.error_message = ""
+    model.save(update_fields=["status", "error_message"])
+
+    try:
+        rows, stats = build_training_dataset(
+            model.tenant_id,
+            version=model.version,
+        )
+        stored = store_dataset(
+            model.tenant_id,
+            model.version,
+            rows,
+            stats,
+        )
+
+        model.dataset_key = stored["dataset_key"]
+        model.dataset_size = stored["counts"]["total"]
+        model.metrics = {
+            **(model.metrics or {}),
+            "dataset": stored["counts"],
+            "dataset_stats": stats,
+            "dataset_sha256": stored["dataset_sha256"],
+        }
+        model.save(
+            update_fields=[
+                "dataset_key",
+                "dataset_size",
+                "metrics",
+            ]
+        )
+
+        result = train_tenant_lora_adapter(
+            tenant_id=model.tenant_id,
+            version=model.version,
+            dataset_key=stored["dataset_key"],
+            base_model_name=model.base_model_name,
+        )
+
+        model.refresh_from_db()
+        model.adapter_key = result.get("adapter_key") or ""
+        model.adapter_sha256 = result.get("adapter_sha256") or ""
+        model.base_model_name = (
+            result.get("base_model_name") or model.base_model_name
+        )
+        model.metrics = {
+            **(model.metrics or {}),
+            "training": result.get("metrics") or {},
+            "adapter_bytes": result.get("adapter_bytes"),
+        }
+        model.status = TenantEmbeddingModel.STATUS_READY
+        model.trained_at = timezone.now()
+        model.save(
+            update_fields=[
+                "adapter_key",
+                "adapter_sha256",
+                "base_model_name",
+                "metrics",
+                "status",
+                "trained_at",
+            ]
+        )
+
+        reindex_tenant_embeddings.delay(model.id)
+        return {
+            "model_id": model.id,
+            "status": model.status,
+            "adapter_key": model.adapter_key,
+        }
+    except Exception as exc:
+        TenantEmbeddingModel.objects.filter(id=model_id).update(
+            status=TenantEmbeddingModel.STATUS_FAILED,
+            error_message=str(exc)[:4000],
+        )
+        if isinstance(exc, DatasetBuildError):
+            raise
+        raise
+
+
+@shared_task(
+    name="documents.reindex_tenant_embeddings",
+    autoretry_for=(Exception,),
+    retry_backoff=True,
+    retry_backoff_max=300,
+    retry_kwargs={"max_retries": 2},
+)
+def reindex_tenant_embeddings(model_id: int):
+    """Subtask 4: embed every active chunk with the new version, then switch.
+
+    Search keeps using the previously active model version for the whole
+    job because new vectors are written under the new `model_name` and
+    only become visible when the active pointer flips atomically.
+    """
+
+    from api.services import generate_embeddings
+
+    from .embedding_lifecycle import (
+        activate_embedding_model,
+        active_chunk_queryset,
+        embedding_vectors_complete,
+    )
+
+    try:
+        model = TenantEmbeddingModel.objects.get(id=model_id)
+    except TenantEmbeddingModel.DoesNotExist:
+        return {"model_id": model_id, "skipped": "missing"}
+
+    if not model.adapter_key:
+        return {"model_id": model_id, "skipped": "no_adapter"}
+
+    tenant_id = model.tenant_id
+    lock_key = f"embedding_reindex:{tenant_id}"
+    if not cache.add(lock_key, str(model.id), timeout=60 * 60 * 6):
+        return {"model_id": model_id, "skipped": "locked"}
+
+    try:
+        chunks = list(
+            active_chunk_queryset(tenant_id).order_by("id")
+        )
+        total = len(chunks)
+        model.status = TenantEmbeddingModel.STATUS_REINDEXING
+        model.progress_total = total
+        model.progress_processed = 0
+        model.error_message = ""
+        model.save(
+            update_fields=[
+                "status",
+                "progress_total",
+                "progress_processed",
+                "error_message",
+            ]
+        )
+
+        batch_size = max(
+            1,
+            int(getattr(settings, "EMBEDDING_REINDEX_BATCH_SIZE", 32)),
+        )
+        processed = 0
+
+        for start in range(0, total, batch_size):
+            batch = chunks[start:start + batch_size]
+            texts = [chunk.content for chunk in batch]
+            result = generate_embeddings(
+                texts,
+                tenant_id=tenant_id,
+                model_version_id=model.id,
+                return_model_name=True,
+            )
+            if len(result) == 3:
+                vectors, _dimension, used_model_name = result
+            else:
+                vectors, _dimension = result
+                used_model_name = model.name
+
+            if used_model_name != model.name:
+                raise RuntimeError(
+                    "The AI service did not use the requested adapter "
+                    f"({used_model_name!r} != {model.name!r})."
+                )
+
+            if len(vectors) != len(batch):
+                raise ValueError(
+                    "Embedding count does not match chunk count during re-index."
+                )
+
+            Embedding.objects.bulk_create(
+                [
+                    Embedding(
+                        chunk=chunk,
+                        embedding_vector=vector,
+                        model_name=model.name,
+                    )
+                    for chunk, vector in zip(batch, vectors)
+                ],
+                update_conflicts=True,
+                unique_fields=["chunk", "model_name"],
+                update_fields=["embedding_vector"],
+            )
+
+            processed += len(batch)
+            TenantEmbeddingModel.objects.filter(id=model.id).update(
+                progress_processed=processed
+            )
+
+        if not embedding_vectors_complete(model):
+            raise RuntimeError(
+                "Re-index finished but some active chunks have no vector "
+                "for this model version."
+            )
+
+        activate_embedding_model(model)
+        return {
+            "model_id": model.id,
+            "status": TenantEmbeddingModel.STATUS_ACTIVE,
+            "processed": processed,
+            "total": total,
+        }
+    except Exception as exc:
+        TenantEmbeddingModel.objects.filter(id=model.id).update(
+            status=TenantEmbeddingModel.STATUS_FAILED,
+            error_message=str(exc)[:4000],
+        )
+        raise
+    finally:
+        cache.delete(lock_key)

@@ -13,6 +13,10 @@ from pydantic import BaseModel, Field
 from starlette.concurrency import run_in_threadpool
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
+from adapters import (
+    invalidate_tenant_adapters,
+    manager as adapter_manager,
+)
 from db import get_db_connection, release_db_connection
 from evaluation.config import EvalConfig
 from evaluation.dataset import DatasetError, dataset_summary, load_dataset
@@ -40,6 +44,7 @@ from graph import (
     write_community_hierarchy,
 )
 from llm_client import LLMClient
+from lora_training import train_lora_adapter
 from query_expansion import (
     expand_query,
     inject_glossary_into_prompt,
@@ -205,6 +210,9 @@ app = FastAPI(
 
 # Keep inference concurrency bounded for low-memory machines.
 inference_lock = threading.Semaphore(1)
+# LoRA training is CPU/GPU heavy and loads a private copy of the base
+# model; only one training job may run at a time in this process.
+training_lock = threading.Semaphore(1)
 
 
 class ModelRegistry:
@@ -467,6 +475,27 @@ def require_internal_token(x_internal_token: str = Header(default="")):
 
 class EmbeddingRequest(BaseModel):
     texts: list[str] = Field(min_length=1)
+    # Optional tenant scope. When present the request is routed to that
+    # organization's active LoRA adapter, with automatic fallback to the
+    # shared base model when no adapter exists or fails to load.
+    tenant_id: int | None = Field(default=None, gt=0)
+    # Used by the background re-index worker to embed with the new version
+    # before it becomes active.
+    model_version_id: int | None = Field(default=None, gt=0)
+
+
+class LoraTrainRequest(BaseModel):
+    tenant_id: int = Field(gt=0)
+    version: int = Field(gt=0)
+    dataset_key: str = Field(min_length=1, max_length=500)
+    base_model_name: str | None = Field(default=None, max_length=200)
+    epochs: int | None = Field(default=None, ge=1, le=20)
+    learning_rate: float | None = Field(default=None, gt=0, le=1)
+    lora_r: int | None = Field(default=None, ge=1, le=128)
+
+
+class AdapterInvalidateRequest(BaseModel):
+    tenant_id: int = Field(gt=0)
 
 
 class VectorSearchRequest(BaseModel):
@@ -680,20 +709,56 @@ def generate_embeddings(
     request: EmbeddingRequest,
     _: None = Depends(require_internal_token),
 ):
-    model = models.get_embedding_model()
-
-    with inference_lock:
-        embeddings = model.encode(
-            request.texts,
-            batch_size=8,
-            show_progress_bar=False,
-            convert_to_numpy=True,
-        )
+    embeddings, model_name = adapter_manager.encode(
+        request.texts,
+        tenant_id=request.tenant_id,
+        model_version_id=request.model_version_id,
+        batch_size=8,
+        show_progress_bar=False,
+        convert_to_numpy=True,
+    )
+    vectors = embeddings.tolist() if hasattr(embeddings, "tolist") else embeddings
 
     return {
-        "embeddings": embeddings.tolist(),
-        "dimension": model.get_embedding_dimension(),
+        "embeddings": vectors,
+        "dimension": len(vectors[0]) if vectors else 0,
+        "model_name": model_name,
     }
+
+
+@app.post("/api/embedding/train/")
+def train_embedding_adapter(
+    request: LoraTrainRequest,
+    _: None = Depends(require_internal_token),
+):
+    """Train one tenant LoRA adapter and upload it to object storage."""
+
+    with training_lock:
+        try:
+            return train_lora_adapter(
+                tenant_id=request.tenant_id,
+                version=request.version,
+                dataset_key=request.dataset_key,
+                base_model_name=request.base_model_name,
+                epochs=request.epochs,
+                learning_rate=request.learning_rate,
+                lora_r=request.lora_r,
+            )
+        except Exception as exc:
+            raise HTTPException(
+                status_code=500,
+                detail=f"The LoRA training job failed: {exc}",
+            ) from exc
+
+
+@app.post("/api/embedding/invalidate/")
+def invalidate_embedding_adapters(
+    request: AdapterInvalidateRequest,
+    _: None = Depends(require_internal_token),
+):
+    """Bump the tenant's active-adapter pointer generation after a switch."""
+
+    return invalidate_tenant_adapters(request.tenant_id)
 
 
 @app.post("/api/vector-search/")
@@ -701,7 +766,10 @@ def vector_search(
     request: VectorSearchRequest,
     _: None = Depends(require_internal_token),
 ):
-    query_vector = encode_query_cached(request.query)
+    query_vector, active_model_name = adapter_manager.encode_query(
+        request.query,
+        tenant_id=request.tenant_id,
+    )
 
     vector_value = "[" + ",".join(
         str(value) for value in query_vector
@@ -731,6 +799,10 @@ def vector_search(
                     ON c.document_id = d.id
                 WHERE d.tenant_id = %s
                   AND d.department_id = ANY(%s)
+                  -- Only vectors produced by the tenant's active model
+                  -- version participate; old versions stay stored for
+                  -- rollback but must not mix with the new space.
+                  AND e.model_name = %s
                   -- Archived rows are superseded versions. They keep
                   -- their chunks but lose their vectors, so this filter
                   -- is a backstop rather than the only defence.
@@ -748,6 +820,7 @@ def vector_search(
                     vector_value,
                     request.tenant_id,
                     request.allowed_department_ids,
+                    active_model_name,
                     vector_value,
                     request.limit,
                 ),
@@ -772,6 +845,7 @@ def vector_search(
             "query": request.query,
             "tenant_id": request.tenant_id,
             "allowed_department_ids": request.allowed_department_ids,
+            "model_name": active_model_name,
             "results": results,
         }
 

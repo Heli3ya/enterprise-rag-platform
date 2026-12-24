@@ -247,7 +247,7 @@ def test_a_batch_that_finishes_after_archiving_drops_its_own_vectors():
         content="Receipts must be submitted within 30 days.",
     )
 
-    def archive_while_embedding(texts):
+    def archive_while_embedding(texts, **kwargs):
         archive_document(Document.objects.get(id=document.id))
 
         return [[0.0] * 384 for _ in texts], 384

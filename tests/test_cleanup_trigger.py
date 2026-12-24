@@ -60,8 +60,11 @@ def build_version(
     return document, chunk
 
 
-def fake_embeddings(texts):
-    return [[0.0] * 384 for _ in texts], 384
+def fake_embeddings(texts, tenant_id=None, return_model_name=False, **kwargs):
+    vectors = [[0.0] * 384 for _ in texts]
+    if return_model_name:
+        return vectors, 384, "intfloat/multilingual-e5-small"
+    return vectors, 384
 
 
 @pytest.mark.django_db
