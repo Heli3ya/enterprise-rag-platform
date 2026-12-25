@@ -53,9 +53,22 @@ STOPWORDS = {
     "per", "into", "about", "over", "under", "up", "down", "out",
     "what", "which", "who", "whom", "whose", "when", "where", "why",
     "how", "many", "may", "one", "two", "according", "document",
+    # Persian function words: the lexical metrics must work on Persian
+    # questions and answers too, not only on the English sample set.
+    "و", "یا", "در", "به", "از", "با", "بر", "برای", "این", "آن", "که",
+    "را", "تا", "بی", "بر", "است", "هست", "بود", "شد", "شود", "میشود",
+    "شده", "کرد", "کند", "میکند", "دارد", "دارند", "های", "هایی",
+    "یک", "چند", "چه", "چیست", "چی", "کدام", "کجا", "چگونه", "چرا",
+    "همه", "هر", "نیز", "هم", "اما", "ولی", "اگر", "پس", "باید",
+    "خود", "دیگر", "طور", "مورد", "حال", "بین", "طبق", "براساس",
+    "حدود", "بیش", "کم", "بعد", "قبل", "طی", "زیر", "روی", "توسط",
 }
 
-TOKEN_PATTERN = re.compile(r"[A-Za-z0-9][A-Za-z0-9._%/+-]*")
+# Unicode-aware: Latin and Persian/Arabic letters plus digits, keeping
+# the same ASCII punctuation handling the English tests rely on.
+TOKEN_PATTERN = re.compile(
+    r"[A-Za-z0-9\u0600-\u06FF][A-Za-z0-9\u0600-\u06FF._%/+-]*"
+)
 
 # `[12]` is a citation marker, not a factual claim. Feeding it to the
 # judge makes small models invent statements such as "the information
@@ -121,15 +134,32 @@ LEXICAL_SUPPORT_THRESHOLD = 0.60
 LEXICAL_RELEVANCE_THRESHOLD = 0.35
 
 
+_ARABIC_TO_PERSIAN = str.maketrans({
+    "ي": "ی",
+    "ك": "ک",
+    "ة": "ه",
+    "ۀ": "ه",
+})
+
+
 def tokenize(text):
-    """Lowercase content words, numbers preserved."""
+    """Lowercase content words, numbers preserved.
+
+    Persian is handled like Latin: ZWNJ/ZWJ are removed so
+    ``میشود`` and ``برنامهریزی`` stay one token, and Arabic yeh/kaf
+    variants are folded to their Persian forms so a model answer typed
+    with an Arabic keyboard still matches the Persian context.
+    """
 
     if not text:
         return []
 
+    cleaned = text.translate(_ARABIC_TO_PERSIAN)
+    cleaned = cleaned.replace("\u200c", "").replace("\u200d", "")
+
     tokens = []
 
-    for raw in TOKEN_PATTERN.findall(text.lower()):
+    for raw in TOKEN_PATTERN.findall(cleaned.lower()):
         token = raw.strip("._%/+-")
 
         if not token or token in STOPWORDS:

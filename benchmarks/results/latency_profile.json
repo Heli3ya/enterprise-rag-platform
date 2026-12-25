@@ -1,0 +1,4119 @@
+{
+  "generated_at": "2026-12-25T07:48:41.616451+00:00",
+  "scope": {
+    "tenant_id": 10,
+    "department_id": 14
+  },
+  "dataset": "benchmarks/multihop/questions.jsonl",
+  "sample_questions": 20,
+  "top_k": 5,
+  "context_budgets_evaluated": [
+    1000,
+    1400,
+    1600,
+    2200,
+    3200
+  ],
+  "modes": {
+    "hybrid_rag": {
+      "route": "hybrid",
+      "hops": null,
+      "limit": 5,
+      "samples": 20,
+      "p50_latency_ms": 1442.28,
+      "p95_latency_ms": 5563.73,
+      "mean_latency_ms": 2433.09,
+      "gold_doc_recall": 0.8,
+      "errors": 0,
+      "mean_prompt_tokens_at_default": 1566.0
+    },
+    "local_hops_1": {
+      "route": "local_graph",
+      "hops": 1,
+      "limit": 5,
+      "samples": 20,
+      "p50_latency_ms": 5146.85,
+      "p95_latency_ms": 14186.7,
+      "mean_latency_ms": 5809.09,
+      "gold_doc_recall": 0.9091,
+      "errors": 0,
+      "mean_prompt_tokens_at_default": 1666.1
+    },
+    "local_hops_2": {
+      "route": "local_graph",
+      "hops": 2,
+      "limit": 5,
+      "samples": 20,
+      "p50_latency_ms": 1837.6,
+      "p95_latency_ms": 3332.87,
+      "mean_latency_ms": 2064.98,
+      "gold_doc_recall": 0.8727,
+      "errors": 0,
+      "mean_prompt_tokens_at_default": 1676.5
+    },
+    "global_limit_3": {
+      "route": "global_graph",
+      "hops": null,
+      "limit": 3,
+      "samples": 20,
+      "p50_latency_ms": 1943.67,
+      "p95_latency_ms": 2989.09,
+      "mean_latency_ms": 2081.07,
+      "gold_doc_recall": 0.7273,
+      "errors": 0,
+      "mean_prompt_tokens_at_default": 1451.2
+    },
+    "global_limit_5": {
+      "route": "global_graph",
+      "hops": null,
+      "limit": 5,
+      "samples": 20,
+      "p50_latency_ms": 2706.74,
+      "p95_latency_ms": 6641.12,
+      "mean_latency_ms": 3211.38,
+      "gold_doc_recall": 0.9273,
+      "errors": 0,
+      "mean_prompt_tokens_at_default": 1449.8
+    }
+  },
+  "context_budgets": {
+    "1000": {
+      "mean_prompt_tokens": 1287.7,
+      "p95_prompt_tokens": 1412.2,
+      "gold_retention": 0.8473,
+      "token_reduction_vs_3200": 0.3359
+    },
+    "1400": {
+      "mean_prompt_tokens": 1561.9,
+      "p95_prompt_tokens": 1788.3,
+      "gold_retention": 0.8473,
+      "token_reduction_vs_3200": 0.1945
+    },
+    "1600": {
+      "mean_prompt_tokens": 1748.1,
+      "p95_prompt_tokens": 1921.0,
+      "gold_retention": 0.8473,
+      "token_reduction_vs_3200": 0.0984
+    },
+    "2200": {
+      "mean_prompt_tokens": 1859.4,
+      "p95_prompt_tokens": 2415.2,
+      "gold_retention": 0.8473,
+      "token_reduction_vs_3200": 0.041
+    },
+    "3200": {
+      "mean_prompt_tokens": 1939.0,
+      "p95_prompt_tokens": 2896.2,
+      "gold_retention": 0.8473,
+      "token_reduction_vs_3200": 0.0
+    }
+  },
+  "recommended_settings": {
+    "AI_GRAPH_MAX_HOPS": 2,
+    "MAX_CONTEXT_TOKENS": 1400,
+    "smallest_lossless_context_tokens": 1000,
+    "baseline_gold_retention": 0.8473
+  },
+  "observations": [
+    {
+      "id": "mh-01",
+      "config": "hybrid_rag",
+      "route": "hybrid",
+      "hops": null,
+      "latency_ms": 16160.42,
+      "error": null,
+      "required_gold": 2,
+      "gold_in_results": 2,
+      "budgets": {
+        "1000": {
+          "prompt_tokens": 1180,
+          "retained_gold": 2
+        },
+        "1400": {
+          "prompt_tokens": 1788,
+          "retained_gold": 2
+        },
+        "1600": {
+          "prompt_tokens": 1788,
+          "retained_gold": 2
+        },
+        "2200": {
+          "prompt_tokens": 1788,
+          "retained_gold": 2
+        },
+        "3200": {
+          "prompt_tokens": 1788,
+          "retained_gold": 2
+        }
+      },
+      "trace": {
+        "route": "hybrid",
+        "hops": null,
+        "entities": null,
+        "relationships": null,
+        "communities": null,
+        "fallback": null
+      }
+    },
+    {
+      "id": "mh-03",
+      "config": "hybrid_rag",
+      "route": "hybrid",
+      "hops": null,
+      "latency_ms": 5006.01,
+      "error": null,
+      "required_gold": 2,
+      "gold_in_results": 2,
+      "budgets": {
+        "1000": {
+          "prompt_tokens": 1371,
+          "retained_gold": 2
+        },
+        "1400": {
+          "prompt_tokens": 1592,
+          "retained_gold": 2
+        },
+        "1600": {
+          "prompt_tokens": 1592,
+          "retained_gold": 2
+        },
+        "2200": {
+          "prompt_tokens": 1592,
+          "retained_gold": 2
+        },
+        "3200": {
+          "prompt_tokens": 1592,
+          "retained_gold": 2
+        }
+      },
+      "trace": {
+        "route": "hybrid",
+        "hops": null,
+        "entities": null,
+        "relationships": null,
+        "communities": null,
+        "fallback": null
+      }
+    },
+    {
+      "id": "mh-05",
+      "config": "hybrid_rag",
+      "route": "hybrid",
+      "hops": null,
+      "latency_ms": 3606.17,
+      "error": null,
+      "required_gold": 2,
+      "gold_in_results": 2,
+      "budgets": {
+        "1000": {
+          "prompt_tokens": 1295,
+          "retained_gold": 2
+        },
+        "1400": {
+          "prompt_tokens": 1599,
+          "retained_gold": 2
+        },
+        "1600": {
+          "prompt_tokens": 1867,
+          "retained_gold": 2
+        },
+        "2200": {
+          "prompt_tokens": 1867,
+          "retained_gold": 2
+        },
+        "3200": {
+          "prompt_tokens": 1867,
+          "retained_gold": 2
+        }
+      },
+      "trace": {
+        "route": "hybrid",
+        "hops": null,
+        "entities": null,
+        "relationships": null,
+        "communities": null,
+        "fallback": null
+      }
+    },
+    {
+      "id": "mh-07",
+      "config": "hybrid_rag",
+      "route": "hybrid",
+      "hops": null,
+      "latency_ms": 2781.45,
+      "error": null,
+      "required_gold": 3,
+      "gold_in_results": 3,
+      "budgets": {
+        "1000": {
+          "prompt_tokens": 1394,
+          "retained_gold": 3
+        },
+        "1400": {
+          "prompt_tokens": 1698,
+          "retained_gold": 3
+        },
+        "1600": {
+          "prompt_tokens": 1698,
+          "retained_gold": 3
+        },
+        "2200": {
+          "prompt_tokens": 1698,
+          "retained_gold": 3
+        },
+        "3200": {
+          "prompt_tokens": 1698,
+          "retained_gold": 3
+        }
+      },
+      "trace": {
+        "route": "hybrid",
+        "hops": null,
+        "entities": null,
+        "relationships": null,
+        "communities": null,
+        "fallback": null
+      }
+    },
+    {
+      "id": "mh-09",
+      "config": "hybrid_rag",
+      "route": "hybrid",
+      "hops": null,
+      "latency_ms": 1485.53,
+      "error": null,
+      "required_gold": 3,
+      "gold_in_results": 3,
+      "budgets": {
+        "1000": {
+          "prompt_tokens": 1138,
+          "retained_gold": 3
+        },
+        "1400": {
+          "prompt_tokens": 1746,
+          "retained_gold": 3
+        },
+        "1600": {
+          "prompt_tokens": 1746,
+          "retained_gold": 3
+        },
+        "2200": {
+          "prompt_tokens": 1746,
+          "retained_gold": 3
+        },
+        "3200": {
+          "prompt_tokens": 1746,
+          "retained_gold": 3
+        }
+      },
+      "trace": {
+        "route": "hybrid",
+        "hops": null,
+        "entities": null,
+        "relationships": null,
+        "communities": null,
+        "fallback": null
+      }
+    },
+    {
+      "id": "mh-11",
+      "config": "hybrid_rag",
+      "route": "hybrid",
+      "hops": null,
+      "latency_ms": 1133.79,
+      "error": null,
+      "required_gold": 2,
+      "gold_in_results": 2,
+      "budgets": {
+        "1000": {
+          "prompt_tokens": 1385,
+          "retained_gold": 2
+        },
+        "1400": {
+          "prompt_tokens": 1689,
+          "retained_gold": 2
+        },
+        "1600": {
+          "prompt_tokens": 1689,
+          "retained_gold": 2
+        },
+        "2200": {
+          "prompt_tokens": 1689,
+          "retained_gold": 2
+        },
+        "3200": {
+          "prompt_tokens": 1689,
+          "retained_gold": 2
+        }
+      },
+      "trace": {
+        "route": "hybrid",
+        "hops": null,
+        "entities": null,
+        "relationships": null,
+        "communities": null,
+        "fallback": null
+      }
+    },
+    {
+      "id": "mh-13",
+      "config": "hybrid_rag",
+      "route": "hybrid",
+      "hops": null,
+      "latency_ms": 2291.1,
+      "error": null,
+      "required_gold": 2,
+      "gold_in_results": 2,
+      "budgets": {
+        "1000": {
+          "prompt_tokens": 1215,
+          "retained_gold": 2
+        },
+        "1400": {
+          "prompt_tokens": 1519,
+          "retained_gold": 2
+        },
+        "1600": {
+          "prompt_tokens": 1519,
+          "retained_gold": 2
+        },
+        "2200": {
+          "prompt_tokens": 1519,
+          "retained_gold": 2
+        },
+        "3200": {
+          "prompt_tokens": 1519,
+          "retained_gold": 2
+        }
+      },
+      "trace": {
+        "route": "hybrid",
+        "hops": null,
+        "entities": null,
+        "relationships": null,
+        "communities": null,
+        "fallback": null
+      }
+    },
+    {
+      "id": "mh-15",
+      "config": "hybrid_rag",
+      "route": "hybrid",
+      "hops": null,
+      "latency_ms": 649.36,
+      "error": null,
+      "required_gold": 3,
+      "gold_in_results": 3,
+      "budgets": {
+        "1000": {
+          "prompt_tokens": 1160,
+          "retained_gold": 3
+        },
+        "1400": {
+          "prompt_tokens": 1740,
+          "retained_gold": 3
+        },
+        "1600": {
+          "prompt_tokens": 1740,
+          "retained_gold": 3
+        },
+        "2200": {
+          "prompt_tokens": 1740,
+          "retained_gold": 3
+        },
+        "3200": {
+          "prompt_tokens": 1740,
+          "retained_gold": 3
+        }
+      },
+      "trace": {
+        "route": "hybrid",
+        "hops": null,
+        "entities": null,
+        "relationships": null,
+        "communities": null,
+        "fallback": null
+      }
+    },
+    {
+      "id": "mh-17",
+      "config": "hybrid_rag",
+      "route": "hybrid",
+      "hops": null,
+      "latency_ms": 1591.93,
+      "error": null,
+      "required_gold": 2,
+      "gold_in_results": 2,
+      "budgets": {
+        "1000": {
+          "prompt_tokens": 1373,
+          "retained_gold": 2
+        },
+        "1400": {
+          "prompt_tokens": 1373,
+          "retained_gold": 2
+        },
+        "1600": {
+          "prompt_tokens": 1373,
+          "retained_gold": 2
+        },
+        "2200": {
+          "prompt_tokens": 1373,
+          "retained_gold": 2
+        },
+        "3200": {
+          "prompt_tokens": 1373,
+          "retained_gold": 2
+        }
+      },
+      "trace": {
+        "route": "hybrid",
+        "hops": null,
+        "entities": null,
+        "relationships": null,
+        "communities": null,
+        "fallback": null
+      }
+    },
+    {
+      "id": "mh-19",
+      "config": "hybrid_rag",
+      "route": "hybrid",
+      "hops": null,
+      "latency_ms": 2974.43,
+      "error": null,
+      "required_gold": 3,
+      "gold_in_results": 2,
+      "budgets": {
+        "1000": {
+          "prompt_tokens": 1308,
+          "retained_gold": 2
+        },
+        "1400": {
+          "prompt_tokens": 1612,
+          "retained_gold": 2
+        },
+        "1600": {
+          "prompt_tokens": 1916,
+          "retained_gold": 2
+        },
+        "2200": {
+          "prompt_tokens": 1916,
+          "retained_gold": 2
+        },
+        "3200": {
+          "prompt_tokens": 1916,
+          "retained_gold": 2
+        }
+      },
+      "trace": {
+        "route": "hybrid",
+        "hops": null,
+        "entities": null,
+        "relationships": null,
+        "communities": null,
+        "fallback": null
+      }
+    },
+    {
+      "id": "mh-21",
+      "config": "hybrid_rag",
+      "route": "hybrid",
+      "hops": null,
+      "latency_ms": 1902.42,
+      "error": null,
+      "required_gold": 2,
+      "gold_in_results": 2,
+      "budgets": {
+        "1000": {
+          "prompt_tokens": 1197,
+          "retained_gold": 2
+        },
+        "1400": {
+          "prompt_tokens": 1805,
+          "retained_gold": 2
+        },
+        "1600": {
+          "prompt_tokens": 1805,
+          "retained_gold": 2
+        },
+        "2200": {
+          "prompt_tokens": 1805,
+          "retained_gold": 2
+        },
+        "3200": {
+          "prompt_tokens": 1805,
+          "retained_gold": 2
+        }
+      },
+      "trace": {
+        "route": "hybrid",
+        "hops": null,
+        "entities": null,
+        "relationships": null,
+        "communities": null,
+        "fallback": null
+      }
+    },
+    {
+      "id": "mh-23",
+      "config": "hybrid_rag",
+      "route": "hybrid",
+      "hops": null,
+      "latency_ms": 1243.59,
+      "error": null,
+      "required_gold": 3,
+      "gold_in_results": 2,
+      "budgets": {
+        "1000": {
+          "prompt_tokens": 1351,
+          "retained_gold": 2
+        },
+        "1400": {
+          "prompt_tokens": 1667,
+          "retained_gold": 2
+        },
+        "1600": {
+          "prompt_tokens": 1667,
+          "retained_gold": 2
+        },
+        "2200": {
+          "prompt_tokens": 1667,
+          "retained_gold": 2
+        },
+        "3200": {
+          "prompt_tokens": 1667,
+          "retained_gold": 2
+        }
+      },
+      "trace": {
+        "route": "hybrid",
+        "hops": null,
+        "entities": null,
+        "relationships": null,
+        "communities": null,
+        "fallback": null
+      }
+    },
+    {
+      "id": "mh-27",
+      "config": "hybrid_rag",
+      "route": "hybrid",
+      "hops": null,
+      "latency_ms": 1399.03,
+      "error": null,
+      "required_gold": 5,
+      "gold_in_results": 2,
+      "budgets": {
+        "1000": {
+          "prompt_tokens": 1150,
+          "retained_gold": 2
+        },
+        "1400": {
+          "prompt_tokens": 1458,
+          "retained_gold": 2
+        },
+        "1600": {
+          "prompt_tokens": 1458,
+          "retained_gold": 2
+        },
+        "2200": {
+          "prompt_tokens": 1458,
+          "retained_gold": 2
+        },
+        "3200": {
+          "prompt_tokens": 1458,
+          "retained_gold": 2
+        }
+      },
+      "trace": {
+        "route": "hybrid",
+        "hops": null,
+        "entities": null,
+        "relationships": null,
+        "communities": null,
+        "fallback": null
+      }
+    },
+    {
+      "id": "mh-28",
+      "config": "hybrid_rag",
+      "route": "hybrid",
+      "hops": null,
+      "latency_ms": 510.02,
+      "error": null,
+      "required_gold": 3,
+      "gold_in_results": 2,
+      "budgets": {
+        "1000": {
+          "prompt_tokens": 1220,
+          "retained_gold": 2
+        },
+        "1400": {
+          "prompt_tokens": 1414,
+          "retained_gold": 2
+        },
+        "1600": {
+          "prompt_tokens": 1414,
+          "retained_gold": 2
+        },
+        "2200": {
+          "prompt_tokens": 1414,
+          "retained_gold": 2
+        },
+        "3200": {
+          "prompt_tokens": 1414,
+          "retained_gold": 2
+        }
+      },
+      "trace": {
+        "route": "hybrid",
+        "hops": null,
+        "entities": null,
+        "relationships": null,
+        "communities": null,
+        "fallback": null
+      }
+    },
+    {
+      "id": "mh-29",
+      "config": "hybrid_rag",
+      "route": "hybrid",
+      "hops": null,
+      "latency_ms": 1114.62,
+      "error": null,
+      "required_gold": 2,
+      "gold_in_results": 2,
+      "budgets": {
+        "1000": {
+          "prompt_tokens": 1216,
+          "retained_gold": 2
+        },
+        "1400": {
+          "prompt_tokens": 1765,
+          "retained_gold": 2
+        },
+        "1600": {
+          "prompt_tokens": 1765,
+          "retained_gold": 2
+        },
+        "2200": {
+          "prompt_tokens": 1765,
+          "retained_gold": 2
+        },
+        "3200": {
+          "prompt_tokens": 1765,
+          "retained_gold": 2
+        }
+      },
+      "trace": {
+        "route": "hybrid",
+        "hops": null,
+        "entities": null,
+        "relationships": null,
+        "communities": null,
+        "fallback": null
+      }
+    },
+    {
+      "id": "mh-30",
+      "config": "hybrid_rag",
+      "route": "hybrid",
+      "hops": null,
+      "latency_ms": 1030.25,
+      "error": null,
+      "required_gold": 3,
+      "gold_in_results": 2,
+      "budgets": {
+        "1000": {
+          "prompt_tokens": 1059,
+          "retained_gold": 2
+        },
+        "1400": {
+          "prompt_tokens": 1059,
+          "retained_gold": 2
+        },
+        "1600": {
+          "prompt_tokens": 1059,
+          "retained_gold": 2
+        },
+        "2200": {
+          "prompt_tokens": 1059,
+          "retained_gold": 2
+        },
+        "3200": {
+          "prompt_tokens": 1059,
+          "retained_gold": 2
+        }
+      },
+      "trace": {
+        "route": "hybrid",
+        "hops": null,
+        "entities": null,
+        "relationships": null,
+        "communities": null,
+        "fallback": null
+      }
+    },
+    {
+      "id": "mh-31",
+      "config": "hybrid_rag",
+      "route": "hybrid",
+      "hops": null,
+      "latency_ms": 2085.58,
+      "error": null,
+      "required_gold": 3,
+      "gold_in_results": 3,
+      "budgets": {
+        "1000": {
+          "prompt_tokens": 1355,
+          "retained_gold": 3
+        },
+        "1400": {
+          "prompt_tokens": 1592,
+          "retained_gold": 3
+        },
+        "1600": {
+          "prompt_tokens": 1592,
+          "retained_gold": 3
+        },
+        "2200": {
+          "prompt_tokens": 1592,
+          "retained_gold": 3
+        },
+        "3200": {
+          "prompt_tokens": 1592,
+          "retained_gold": 3
+        }
+      },
+      "trace": {
+        "route": "hybrid",
+        "hops": null,
+        "entities": null,
+        "relationships": null,
+        "communities": null,
+        "fallback": null
+      }
+    },
+    {
+      "id": "mh-32",
+      "config": "hybrid_rag",
+      "route": "hybrid",
+      "hops": null,
+      "latency_ms": 545.92,
+      "error": null,
+      "required_gold": 4,
+      "gold_in_results": 2,
+      "budgets": {
+        "1000": {
+          "prompt_tokens": 1363,
+          "retained_gold": 2
+        },
+        "1400": {
+          "prompt_tokens": 1363,
+          "retained_gold": 2
+        },
+        "1600": {
+          "prompt_tokens": 1363,
+          "retained_gold": 2
+        },
+        "2200": {
+          "prompt_tokens": 1363,
+          "retained_gold": 2
+        },
+        "3200": {
+          "prompt_tokens": 1363,
+          "retained_gold": 2
+        }
+      },
+      "trace": {
+        "route": "hybrid",
+        "hops": null,
+        "entities": null,
+        "relationships": null,
+        "communities": null,
+        "fallback": null
+      }
+    },
+    {
+      "id": "mh-33",
+      "config": "hybrid_rag",
+      "route": "hybrid",
+      "hops": null,
+      "latency_ms": 460.05,
+      "error": null,
+      "required_gold": 3,
+      "gold_in_results": 2,
+      "budgets": {
+        "1000": {
+          "prompt_tokens": 1258,
+          "retained_gold": 2
+        },
+        "1400": {
+          "prompt_tokens": 1258,
+          "retained_gold": 2
+        },
+        "1600": {
+          "prompt_tokens": 1258,
+          "retained_gold": 2
+        },
+        "2200": {
+          "prompt_tokens": 1258,
+          "retained_gold": 2
+        },
+        "3200": {
+          "prompt_tokens": 1258,
+          "retained_gold": 2
+        }
+      },
+      "trace": {
+        "route": "hybrid",
+        "hops": null,
+        "entities": null,
+        "relationships": null,
+        "communities": null,
+        "fallback": null
+      }
+    },
+    {
+      "id": "mh-34",
+      "config": "hybrid_rag",
+      "route": "hybrid",
+      "hops": null,
+      "latency_ms": 690.17,
+      "error": null,
+      "required_gold": 3,
+      "gold_in_results": 2,
+      "budgets": {
+        "1000": {
+          "prompt_tokens": 1280,
+          "retained_gold": 2
+        },
+        "1400": {
+          "prompt_tokens": 1584,
+          "retained_gold": 2
+        },
+        "1600": {
+          "prompt_tokens": 1804,
+          "retained_gold": 2
+        },
+        "2200": {
+          "prompt_tokens": 1804,
+          "retained_gold": 2
+        },
+        "3200": {
+          "prompt_tokens": 1804,
+          "retained_gold": 2
+        }
+      },
+      "trace": {
+        "route": "hybrid",
+        "hops": null,
+        "entities": null,
+        "relationships": null,
+        "communities": null,
+        "fallback": null
+      }
+    },
+    {
+      "id": "mh-01",
+      "config": "local_hops_1",
+      "route": "local_graph",
+      "hops": 1,
+      "latency_ms": 4317.2,
+      "error": null,
+      "required_gold": 2,
+      "gold_in_results": 2,
+      "budgets": {
+        "1000": {
+          "prompt_tokens": 1180,
+          "retained_gold": 2
+        },
+        "1400": {
+          "prompt_tokens": 1788,
+          "retained_gold": 2
+        },
+        "1600": {
+          "prompt_tokens": 1788,
+          "retained_gold": 2
+        },
+        "2200": {
+          "prompt_tokens": 1788,
+          "retained_gold": 2
+        },
+        "3200": {
+          "prompt_tokens": 1788,
+          "retained_gold": 2
+        }
+      },
+      "trace": {
+        "route": "local_graph",
+        "hops": 1,
+        "entities": 13,
+        "relationships": 14,
+        "communities": 0,
+        "fallback": false
+      }
+    },
+    {
+      "id": "mh-03",
+      "config": "local_hops_1",
+      "route": "local_graph",
+      "hops": 1,
+      "latency_ms": 7676.58,
+      "error": null,
+      "required_gold": 2,
+      "gold_in_results": 2,
+      "budgets": {
+        "1000": {
+          "prompt_tokens": 1331,
+          "retained_gold": 2
+        },
+        "1400": {
+          "prompt_tokens": 1525,
+          "retained_gold": 2
+        },
+        "1600": {
+          "prompt_tokens": 1829,
+          "retained_gold": 2
+        },
+        "2200": {
+          "prompt_tokens": 1829,
+          "retained_gold": 2
+        },
+        "3200": {
+          "prompt_tokens": 1829,
+          "retained_gold": 2
+        }
+      },
+      "trace": {
+        "route": "local_graph",
+        "hops": 1,
+        "entities": 6,
+        "relationships": 5,
+        "communities": 0,
+        "fallback": false
+      }
+    },
+    {
+      "id": "mh-05",
+      "config": "local_hops_1",
+      "route": "local_graph",
+      "hops": 1,
+      "latency_ms": 3391.21,
+      "error": null,
+      "required_gold": 2,
+      "gold_in_results": 2,
+      "budgets": {
+        "1000": {
+          "prompt_tokens": 1295,
+          "retained_gold": 2
+        },
+        "1400": {
+          "prompt_tokens": 1742,
+          "retained_gold": 2
+        },
+        "1600": {
+          "prompt_tokens": 1742,
+          "retained_gold": 2
+        },
+        "2200": {
+          "prompt_tokens": 1742,
+          "retained_gold": 2
+        },
+        "3200": {
+          "prompt_tokens": 1742,
+          "retained_gold": 2
+        }
+      },
+      "trace": {
+        "route": "local_graph",
+        "hops": 1,
+        "entities": 10,
+        "relationships": 7,
+        "communities": 0,
+        "fallback": false
+      }
+    },
+    {
+      "id": "mh-07",
+      "config": "local_hops_1",
+      "route": "local_graph",
+      "hops": 1,
+      "latency_ms": 1996.19,
+      "error": null,
+      "required_gold": 3,
+      "gold_in_results": 3,
+      "budgets": {
+        "1000": {
+          "prompt_tokens": 1394,
+          "retained_gold": 3
+        },
+        "1400": {
+          "prompt_tokens": 1698,
+          "retained_gold": 3
+        },
+        "1600": {
+          "prompt_tokens": 1698,
+          "retained_gold": 3
+        },
+        "2200": {
+          "prompt_tokens": 1698,
+          "retained_gold": 3
+        },
+        "3200": {
+          "prompt_tokens": 1698,
+          "retained_gold": 3
+        }
+      },
+      "trace": {
+        "route": "local_graph",
+        "hops": 1,
+        "entities": 11,
+        "relationships": 8,
+        "communities": 0,
+        "fallback": false
+      }
+    },
+    {
+      "id": "mh-09",
+      "config": "local_hops_1",
+      "route": "local_graph",
+      "hops": 1,
+      "latency_ms": 7405.76,
+      "error": null,
+      "required_gold": 3,
+      "gold_in_results": 3,
+      "budgets": {
+        "1000": {
+          "prompt_tokens": 1138,
+          "retained_gold": 3
+        },
+        "1400": {
+          "prompt_tokens": 1746,
+          "retained_gold": 3
+        },
+        "1600": {
+          "prompt_tokens": 1746,
+          "retained_gold": 3
+        },
+        "2200": {
+          "prompt_tokens": 1746,
+          "retained_gold": 3
+        },
+        "3200": {
+          "prompt_tokens": 1746,
+          "retained_gold": 3
+        }
+      },
+      "trace": {
+        "route": "local_graph",
+        "hops": 1,
+        "entities": 12,
+        "relationships": 8,
+        "communities": 0,
+        "fallback": false
+      }
+    },
+    {
+      "id": "mh-11",
+      "config": "local_hops_1",
+      "route": "local_graph",
+      "hops": 1,
+      "latency_ms": 7015.89,
+      "error": null,
+      "required_gold": 2,
+      "gold_in_results": 2,
+      "budgets": {
+        "1000": {
+          "prompt_tokens": 1352,
+          "retained_gold": 2
+        },
+        "1400": {
+          "prompt_tokens": 1656,
+          "retained_gold": 2
+        },
+        "1600": {
+          "prompt_tokens": 1656,
+          "retained_gold": 2
+        },
+        "2200": {
+          "prompt_tokens": 1656,
+          "retained_gold": 2
+        },
+        "3200": {
+          "prompt_tokens": 1656,
+          "retained_gold": 2
+        }
+      },
+      "trace": {
+        "route": "local_graph",
+        "hops": 1,
+        "entities": 17,
+        "relationships": 14,
+        "communities": 0,
+        "fallback": false
+      }
+    },
+    {
+      "id": "mh-13",
+      "config": "local_hops_1",
+      "route": "local_graph",
+      "hops": 1,
+      "latency_ms": 2354.14,
+      "error": null,
+      "required_gold": 2,
+      "gold_in_results": 2,
+      "budgets": {
+        "1000": {
+          "prompt_tokens": 1268,
+          "retained_gold": 2
+        },
+        "1400": {
+          "prompt_tokens": 1572,
+          "retained_gold": 2
+        },
+        "1600": {
+          "prompt_tokens": 1572,
+          "retained_gold": 2
+        },
+        "2200": {
+          "prompt_tokens": 1572,
+          "retained_gold": 2
+        },
+        "3200": {
+          "prompt_tokens": 1572,
+          "retained_gold": 2
+        }
+      },
+      "trace": {
+        "route": "local_graph",
+        "hops": 1,
+        "entities": 2,
+        "relationships": 1,
+        "communities": 0,
+        "fallback": false
+      }
+    },
+    {
+      "id": "mh-15",
+      "config": "local_hops_1",
+      "route": "local_graph",
+      "hops": 1,
+      "latency_ms": 14396.16,
+      "error": null,
+      "required_gold": 3,
+      "gold_in_results": 3,
+      "budgets": {
+        "1000": {
+          "prompt_tokens": 1160,
+          "retained_gold": 3
+        },
+        "1400": {
+          "prompt_tokens": 1768,
+          "retained_gold": 3
+        },
+        "1600": {
+          "prompt_tokens": 1768,
+          "retained_gold": 3
+        },
+        "2200": {
+          "prompt_tokens": 1768,
+          "retained_gold": 3
+        },
+        "3200": {
+          "prompt_tokens": 1768,
+          "retained_gold": 3
+        }
+      },
+      "trace": {
+        "route": "local_graph",
+        "hops": 1,
+        "entities": 15,
+        "relationships": 11,
+        "communities": 0,
+        "fallback": false
+      }
+    },
+    {
+      "id": "mh-17",
+      "config": "local_hops_1",
+      "route": "local_graph",
+      "hops": 1,
+      "latency_ms": 11758.99,
+      "error": null,
+      "required_gold": 2,
+      "gold_in_results": 2,
+      "budgets": {
+        "1000": {
+          "prompt_tokens": 1403,
+          "retained_gold": 2
+        },
+        "1400": {
+          "prompt_tokens": 1707,
+          "retained_gold": 2
+        },
+        "1600": {
+          "prompt_tokens": 1707,
+          "retained_gold": 2
+        },
+        "2200": {
+          "prompt_tokens": 1707,
+          "retained_gold": 2
+        },
+        "3200": {
+          "prompt_tokens": 1707,
+          "retained_gold": 2
+        }
+      },
+      "trace": {
+        "route": "local_graph",
+        "hops": 1,
+        "entities": 11,
+        "relationships": 8,
+        "communities": 0,
+        "fallback": false
+      }
+    },
+    {
+      "id": "mh-19",
+      "config": "local_hops_1",
+      "route": "local_graph",
+      "hops": 1,
+      "latency_ms": 14175.68,
+      "error": null,
+      "required_gold": 3,
+      "gold_in_results": 2,
+      "budgets": {
+        "1000": {
+          "prompt_tokens": 1308,
+          "retained_gold": 2
+        },
+        "1400": {
+          "prompt_tokens": 1612,
+          "retained_gold": 2
+        },
+        "1600": {
+          "prompt_tokens": 1916,
+          "retained_gold": 2
+        },
+        "2200": {
+          "prompt_tokens": 1916,
+          "retained_gold": 2
+        },
+        "3200": {
+          "prompt_tokens": 1916,
+          "retained_gold": 2
+        }
+      },
+      "trace": {
+        "route": "local_graph",
+        "hops": 1,
+        "entities": 12,
+        "relationships": 8,
+        "communities": 0,
+        "fallback": false
+      }
+    },
+    {
+      "id": "mh-21",
+      "config": "local_hops_1",
+      "route": "local_graph",
+      "hops": 1,
+      "latency_ms": 8493.71,
+      "error": null,
+      "required_gold": 2,
+      "gold_in_results": 2,
+      "budgets": {
+        "1000": {
+          "prompt_tokens": 1146,
+          "retained_gold": 2
+        },
+        "1400": {
+          "prompt_tokens": 1644,
+          "retained_gold": 2
+        },
+        "1600": {
+          "prompt_tokens": 1644,
+          "retained_gold": 2
+        },
+        "2200": {
+          "prompt_tokens": 1644,
+          "retained_gold": 2
+        },
+        "3200": {
+          "prompt_tokens": 1644,
+          "retained_gold": 2
+        }
+      },
+      "trace": {
+        "route": "local_graph",
+        "hops": 1,
+        "entities": 14,
+        "relationships": 12,
+        "communities": 0,
+        "fallback": false
+      }
+    },
+    {
+      "id": "mh-23",
+      "config": "local_hops_1",
+      "route": "local_graph",
+      "hops": 1,
+      "latency_ms": 7728.3,
+      "error": null,
+      "required_gold": 3,
+      "gold_in_results": 3,
+      "budgets": {
+        "1000": {
+          "prompt_tokens": 1351,
+          "retained_gold": 3
+        },
+        "1400": {
+          "prompt_tokens": 1627,
+          "retained_gold": 3
+        },
+        "1600": {
+          "prompt_tokens": 1931,
+          "retained_gold": 3
+        },
+        "2200": {
+          "prompt_tokens": 1931,
+          "retained_gold": 3
+        },
+        "3200": {
+          "prompt_tokens": 1931,
+          "retained_gold": 3
+        }
+      },
+      "trace": {
+        "route": "local_graph",
+        "hops": 1,
+        "entities": 16,
+        "relationships": 17,
+        "communities": 0,
+        "fallback": false
+      }
+    },
+    {
+      "id": "mh-27",
+      "config": "local_hops_1",
+      "route": "local_graph",
+      "hops": 1,
+      "latency_ms": 2194.92,
+      "error": null,
+      "required_gold": 5,
+      "gold_in_results": 3,
+      "budgets": {
+        "1000": {
+          "prompt_tokens": 1150,
+          "retained_gold": 3
+        },
+        "1400": {
+          "prompt_tokens": 1758,
+          "retained_gold": 3
+        },
+        "1600": {
+          "prompt_tokens": 1758,
+          "retained_gold": 3
+        },
+        "2200": {
+          "prompt_tokens": 1758,
+          "retained_gold": 3
+        },
+        "3200": {
+          "prompt_tokens": 1758,
+          "retained_gold": 3
+        }
+      },
+      "trace": {
+        "route": "local_graph",
+        "hops": 1,
+        "entities": 10,
+        "relationships": 6,
+        "communities": 0,
+        "fallback": false
+      }
+    },
+    {
+      "id": "mh-28",
+      "config": "local_hops_1",
+      "route": "local_graph",
+      "hops": 1,
+      "latency_ms": 1797.49,
+      "error": null,
+      "required_gold": 3,
+      "gold_in_results": 2,
+      "budgets": {
+        "1000": {
+          "prompt_tokens": 1189,
+          "retained_gold": 2
+        },
+        "1400": {
+          "prompt_tokens": 1493,
+          "retained_gold": 2
+        },
+        "1600": {
+          "prompt_tokens": 1493,
+          "retained_gold": 2
+        },
+        "2200": {
+          "prompt_tokens": 1493,
+          "retained_gold": 2
+        },
+        "3200": {
+          "prompt_tokens": 1493,
+          "retained_gold": 2
+        }
+      },
+      "trace": {
+        "route": "local_graph",
+        "hops": 1,
+        "entities": 15,
+        "relationships": 15,
+        "communities": 0,
+        "fallback": false
+      }
+    },
+    {
+      "id": "mh-29",
+      "config": "local_hops_1",
+      "route": "local_graph",
+      "hops": 1,
+      "latency_ms": 1389.53,
+      "error": null,
+      "required_gold": 2,
+      "gold_in_results": 2,
+      "budgets": {
+        "1000": {
+          "prompt_tokens": 1299,
+          "retained_gold": 2
+        },
+        "1400": {
+          "prompt_tokens": 1603,
+          "retained_gold": 2
+        },
+        "1600": {
+          "prompt_tokens": 1907,
+          "retained_gold": 2
+        },
+        "2200": {
+          "prompt_tokens": 1907,
+          "retained_gold": 2
+        },
+        "3200": {
+          "prompt_tokens": 1907,
+          "retained_gold": 2
+        }
+      },
+      "trace": {
+        "route": "local_graph",
+        "hops": 1,
+        "entities": 2,
+        "relationships": 1,
+        "communities": 0,
+        "fallback": false
+      }
+    },
+    {
+      "id": "mh-30",
+      "config": "local_hops_1",
+      "route": "local_graph",
+      "hops": 1,
+      "latency_ms": 1502.95,
+      "error": null,
+      "required_gold": 3,
+      "gold_in_results": 3,
+      "budgets": {
+        "1000": {
+          "prompt_tokens": 1312,
+          "retained_gold": 3
+        },
+        "1400": {
+          "prompt_tokens": 1616,
+          "retained_gold": 3
+        },
+        "1600": {
+          "prompt_tokens": 1616,
+          "retained_gold": 3
+        },
+        "2200": {
+          "prompt_tokens": 1616,
+          "retained_gold": 3
+        },
+        "3200": {
+          "prompt_tokens": 1616,
+          "retained_gold": 3
+        }
+      },
+      "trace": {
+        "route": "local_graph",
+        "hops": 1,
+        "entities": 8,
+        "relationships": 5,
+        "communities": 0,
+        "fallback": false
+      }
+    },
+    {
+      "id": "mh-31",
+      "config": "local_hops_1",
+      "route": "local_graph",
+      "hops": 1,
+      "latency_ms": 5976.51,
+      "error": null,
+      "required_gold": 3,
+      "gold_in_results": 3,
+      "budgets": {
+        "1000": {
+          "prompt_tokens": 1315,
+          "retained_gold": 3
+        },
+        "1400": {
+          "prompt_tokens": 1795,
+          "retained_gold": 3
+        },
+        "1600": {
+          "prompt_tokens": 1795,
+          "retained_gold": 3
+        },
+        "2200": {
+          "prompt_tokens": 1795,
+          "retained_gold": 3
+        },
+        "3200": {
+          "prompt_tokens": 1795,
+          "retained_gold": 3
+        }
+      },
+      "trace": {
+        "route": "local_graph",
+        "hops": 1,
+        "entities": 11,
+        "relationships": 11,
+        "communities": 0,
+        "fallback": false
+      }
+    },
+    {
+      "id": "mh-32",
+      "config": "local_hops_1",
+      "route": "local_graph",
+      "hops": 1,
+      "latency_ms": 8677.61,
+      "error": null,
+      "required_gold": 4,
+      "gold_in_results": 3,
+      "budgets": {
+        "1000": {
+          "prompt_tokens": 1285,
+          "retained_gold": 3
+        },
+        "1400": {
+          "prompt_tokens": 1732,
+          "retained_gold": 3
+        },
+        "1600": {
+          "prompt_tokens": 1732,
+          "retained_gold": 3
+        },
+        "2200": {
+          "prompt_tokens": 1732,
+          "retained_gold": 3
+        },
+        "3200": {
+          "prompt_tokens": 1732,
+          "retained_gold": 3
+        }
+      },
+      "trace": {
+        "route": "local_graph",
+        "hops": 1,
+        "entities": 15,
+        "relationships": 12,
+        "communities": 0,
+        "fallback": false
+      }
+    },
+    {
+      "id": "mh-33",
+      "config": "local_hops_1",
+      "route": "local_graph",
+      "hops": 1,
+      "latency_ms": 2165.65,
+      "error": null,
+      "required_gold": 3,
+      "gold_in_results": 3,
+      "budgets": {
+        "1000": {
+          "prompt_tokens": 1169,
+          "retained_gold": 3
+        },
+        "1400": {
+          "prompt_tokens": 1513,
+          "retained_gold": 3
+        },
+        "1600": {
+          "prompt_tokens": 1513,
+          "retained_gold": 3
+        },
+        "2200": {
+          "prompt_tokens": 1513,
+          "retained_gold": 3
+        },
+        "3200": {
+          "prompt_tokens": 1513,
+          "retained_gold": 3
+        }
+      },
+      "trace": {
+        "route": "local_graph",
+        "hops": 1,
+        "entities": 8,
+        "relationships": 6,
+        "communities": 0,
+        "fallback": false
+      }
+    },
+    {
+      "id": "mh-34",
+      "config": "local_hops_1",
+      "route": "local_graph",
+      "hops": 1,
+      "latency_ms": 1767.25,
+      "error": null,
+      "required_gold": 3,
+      "gold_in_results": 3,
+      "budgets": {
+        "1000": {
+          "prompt_tokens": 1280,
+          "retained_gold": 3
+        },
+        "1400": {
+          "prompt_tokens": 1727,
+          "retained_gold": 3
+        },
+        "1600": {
+          "prompt_tokens": 1727,
+          "retained_gold": 3
+        },
+        "2200": {
+          "prompt_tokens": 1727,
+          "retained_gold": 3
+        },
+        "3200": {
+          "prompt_tokens": 1727,
+          "retained_gold": 3
+        }
+      },
+      "trace": {
+        "route": "local_graph",
+        "hops": 1,
+        "entities": 7,
+        "relationships": 4,
+        "communities": 0,
+        "fallback": false
+      }
+    },
+    {
+      "id": "mh-01",
+      "config": "local_hops_2",
+      "route": "local_graph",
+      "hops": 2,
+      "latency_ms": 1275.28,
+      "error": null,
+      "required_gold": 2,
+      "gold_in_results": 2,
+      "budgets": {
+        "1000": {
+          "prompt_tokens": 1180,
+          "retained_gold": 2
+        },
+        "1400": {
+          "prompt_tokens": 1788,
+          "retained_gold": 2
+        },
+        "1600": {
+          "prompt_tokens": 1788,
+          "retained_gold": 2
+        },
+        "2200": {
+          "prompt_tokens": 1788,
+          "retained_gold": 2
+        },
+        "3200": {
+          "prompt_tokens": 1788,
+          "retained_gold": 2
+        }
+      },
+      "trace": {
+        "route": "local_graph",
+        "hops": 2,
+        "entities": 19,
+        "relationships": 20,
+        "communities": 0,
+        "fallback": false
+      }
+    },
+    {
+      "id": "mh-03",
+      "config": "local_hops_2",
+      "route": "local_graph",
+      "hops": 2,
+      "latency_ms": 1522.54,
+      "error": null,
+      "required_gold": 2,
+      "gold_in_results": 2,
+      "budgets": {
+        "1000": {
+          "prompt_tokens": 1371,
+          "retained_gold": 2
+        },
+        "1400": {
+          "prompt_tokens": 1565,
+          "retained_gold": 2
+        },
+        "1600": {
+          "prompt_tokens": 1565,
+          "retained_gold": 2
+        },
+        "2200": {
+          "prompt_tokens": 1565,
+          "retained_gold": 2
+        },
+        "3200": {
+          "prompt_tokens": 1565,
+          "retained_gold": 2
+        }
+      },
+      "trace": {
+        "route": "local_graph",
+        "hops": 2,
+        "entities": 10,
+        "relationships": 10,
+        "communities": 0,
+        "fallback": false
+      }
+    },
+    {
+      "id": "mh-05",
+      "config": "local_hops_2",
+      "route": "local_graph",
+      "hops": 2,
+      "latency_ms": 1492.33,
+      "error": null,
+      "required_gold": 2,
+      "gold_in_results": 2,
+      "budgets": {
+        "1000": {
+          "prompt_tokens": 1295,
+          "retained_gold": 2
+        },
+        "1400": {
+          "prompt_tokens": 1742,
+          "retained_gold": 2
+        },
+        "1600": {
+          "prompt_tokens": 1742,
+          "retained_gold": 2
+        },
+        "2200": {
+          "prompt_tokens": 1742,
+          "retained_gold": 2
+        },
+        "3200": {
+          "prompt_tokens": 1742,
+          "retained_gold": 2
+        }
+      },
+      "trace": {
+        "route": "local_graph",
+        "hops": 2,
+        "entities": 16,
+        "relationships": 14,
+        "communities": 0,
+        "fallback": false
+      }
+    },
+    {
+      "id": "mh-07",
+      "config": "local_hops_2",
+      "route": "local_graph",
+      "hops": 2,
+      "latency_ms": 1859.82,
+      "error": null,
+      "required_gold": 3,
+      "gold_in_results": 3,
+      "budgets": {
+        "1000": {
+          "prompt_tokens": 1394,
+          "retained_gold": 3
+        },
+        "1400": {
+          "prompt_tokens": 1698,
+          "retained_gold": 3
+        },
+        "1600": {
+          "prompt_tokens": 1698,
+          "retained_gold": 3
+        },
+        "2200": {
+          "prompt_tokens": 1698,
+          "retained_gold": 3
+        },
+        "3200": {
+          "prompt_tokens": 1698,
+          "retained_gold": 3
+        }
+      },
+      "trace": {
+        "route": "local_graph",
+        "hops": 2,
+        "entities": 17,
+        "relationships": 17,
+        "communities": 0,
+        "fallback": false
+      }
+    },
+    {
+      "id": "mh-09",
+      "config": "local_hops_2",
+      "route": "local_graph",
+      "hops": 2,
+      "latency_ms": 3285.69,
+      "error": null,
+      "required_gold": 3,
+      "gold_in_results": 3,
+      "budgets": {
+        "1000": {
+          "prompt_tokens": 1138,
+          "retained_gold": 3
+        },
+        "1400": {
+          "prompt_tokens": 1746,
+          "retained_gold": 3
+        },
+        "1600": {
+          "prompt_tokens": 1746,
+          "retained_gold": 3
+        },
+        "2200": {
+          "prompt_tokens": 1746,
+          "retained_gold": 3
+        },
+        "3200": {
+          "prompt_tokens": 1746,
+          "retained_gold": 3
+        }
+      },
+      "trace": {
+        "route": "local_graph",
+        "hops": 2,
+        "entities": 17,
+        "relationships": 16,
+        "communities": 0,
+        "fallback": false
+      }
+    },
+    {
+      "id": "mh-11",
+      "config": "local_hops_2",
+      "route": "local_graph",
+      "hops": 2,
+      "latency_ms": 2422.89,
+      "error": null,
+      "required_gold": 2,
+      "gold_in_results": 2,
+      "budgets": {
+        "1000": {
+          "prompt_tokens": 1352,
+          "retained_gold": 2
+        },
+        "1400": {
+          "prompt_tokens": 1656,
+          "retained_gold": 2
+        },
+        "1600": {
+          "prompt_tokens": 1656,
+          "retained_gold": 2
+        },
+        "2200": {
+          "prompt_tokens": 1656,
+          "retained_gold": 2
+        },
+        "3200": {
+          "prompt_tokens": 1656,
+          "retained_gold": 2
+        }
+      },
+      "trace": {
+        "route": "local_graph",
+        "hops": 2,
+        "entities": 21,
+        "relationships": 21,
+        "communities": 0,
+        "fallback": false
+      }
+    },
+    {
+      "id": "mh-13",
+      "config": "local_hops_2",
+      "route": "local_graph",
+      "hops": 2,
+      "latency_ms": 1594.22,
+      "error": null,
+      "required_gold": 2,
+      "gold_in_results": 2,
+      "budgets": {
+        "1000": {
+          "prompt_tokens": 1190,
+          "retained_gold": 2
+        },
+        "1400": {
+          "prompt_tokens": 1798,
+          "retained_gold": 2
+        },
+        "1600": {
+          "prompt_tokens": 1798,
+          "retained_gold": 2
+        },
+        "2200": {
+          "prompt_tokens": 1798,
+          "retained_gold": 2
+        },
+        "3200": {
+          "prompt_tokens": 1798,
+          "retained_gold": 2
+        }
+      },
+      "trace": {
+        "route": "local_graph",
+        "hops": 2,
+        "entities": 5,
+        "relationships": 4,
+        "communities": 0,
+        "fallback": false
+      }
+    },
+    {
+      "id": "mh-15",
+      "config": "local_hops_2",
+      "route": "local_graph",
+      "hops": 2,
+      "latency_ms": 1815.38,
+      "error": null,
+      "required_gold": 3,
+      "gold_in_results": 3,
+      "budgets": {
+        "1000": {
+          "prompt_tokens": 1160,
+          "retained_gold": 3
+        },
+        "1400": {
+          "prompt_tokens": 1768,
+          "retained_gold": 3
+        },
+        "1600": {
+          "prompt_tokens": 1768,
+          "retained_gold": 3
+        },
+        "2200": {
+          "prompt_tokens": 1768,
+          "retained_gold": 3
+        },
+        "3200": {
+          "prompt_tokens": 1768,
+          "retained_gold": 3
+        }
+      },
+      "trace": {
+        "route": "local_graph",
+        "hops": 2,
+        "entities": 22,
+        "relationships": 21,
+        "communities": 0,
+        "fallback": false
+      }
+    },
+    {
+      "id": "mh-17",
+      "config": "local_hops_2",
+      "route": "local_graph",
+      "hops": 2,
+      "latency_ms": 1547.39,
+      "error": null,
+      "required_gold": 2,
+      "gold_in_results": 2,
+      "budgets": {
+        "1000": {
+          "prompt_tokens": 1403,
+          "retained_gold": 2
+        },
+        "1400": {
+          "prompt_tokens": 1707,
+          "retained_gold": 2
+        },
+        "1600": {
+          "prompt_tokens": 1707,
+          "retained_gold": 2
+        },
+        "2200": {
+          "prompt_tokens": 1707,
+          "retained_gold": 2
+        },
+        "3200": {
+          "prompt_tokens": 1707,
+          "retained_gold": 2
+        }
+      },
+      "trace": {
+        "route": "local_graph",
+        "hops": 2,
+        "entities": 15,
+        "relationships": 16,
+        "communities": 0,
+        "fallback": false
+      }
+    },
+    {
+      "id": "mh-19",
+      "config": "local_hops_2",
+      "route": "local_graph",
+      "hops": 2,
+      "latency_ms": 2440.47,
+      "error": null,
+      "required_gold": 3,
+      "gold_in_results": 2,
+      "budgets": {
+        "1000": {
+          "prompt_tokens": 1308,
+          "retained_gold": 2
+        },
+        "1400": {
+          "prompt_tokens": 1612,
+          "retained_gold": 2
+        },
+        "1600": {
+          "prompt_tokens": 1916,
+          "retained_gold": 2
+        },
+        "2200": {
+          "prompt_tokens": 1916,
+          "retained_gold": 2
+        },
+        "3200": {
+          "prompt_tokens": 1916,
+          "retained_gold": 2
+        }
+      },
+      "trace": {
+        "route": "local_graph",
+        "hops": 2,
+        "entities": 17,
+        "relationships": 17,
+        "communities": 0,
+        "fallback": false
+      }
+    },
+    {
+      "id": "mh-21",
+      "config": "local_hops_2",
+      "route": "local_graph",
+      "hops": 2,
+      "latency_ms": 1989.71,
+      "error": null,
+      "required_gold": 2,
+      "gold_in_results": 2,
+      "budgets": {
+        "1000": {
+          "prompt_tokens": 1307,
+          "retained_gold": 2
+        },
+        "1400": {
+          "prompt_tokens": 1805,
+          "retained_gold": 2
+        },
+        "1600": {
+          "prompt_tokens": 1805,
+          "retained_gold": 2
+        },
+        "2200": {
+          "prompt_tokens": 1805,
+          "retained_gold": 2
+        },
+        "3200": {
+          "prompt_tokens": 1805,
+          "retained_gold": 2
+        }
+      },
+      "trace": {
+        "route": "local_graph",
+        "hops": 2,
+        "entities": 21,
+        "relationships": 21,
+        "communities": 0,
+        "fallback": false
+      }
+    },
+    {
+      "id": "mh-23",
+      "config": "local_hops_2",
+      "route": "local_graph",
+      "hops": 2,
+      "latency_ms": 2055.16,
+      "error": null,
+      "required_gold": 3,
+      "gold_in_results": 3,
+      "budgets": {
+        "1000": {
+          "prompt_tokens": 1351,
+          "retained_gold": 3
+        },
+        "1400": {
+          "prompt_tokens": 1627,
+          "retained_gold": 3
+        },
+        "1600": {
+          "prompt_tokens": 1931,
+          "retained_gold": 3
+        },
+        "2200": {
+          "prompt_tokens": 1931,
+          "retained_gold": 3
+        },
+        "3200": {
+          "prompt_tokens": 1931,
+          "retained_gold": 3
+        }
+      },
+      "trace": {
+        "route": "local_graph",
+        "hops": 2,
+        "entities": 21,
+        "relationships": 22,
+        "communities": 0,
+        "fallback": false
+      }
+    },
+    {
+      "id": "mh-27",
+      "config": "local_hops_2",
+      "route": "local_graph",
+      "hops": 2,
+      "latency_ms": 2569.06,
+      "error": null,
+      "required_gold": 5,
+      "gold_in_results": 3,
+      "budgets": {
+        "1000": {
+          "prompt_tokens": 1150,
+          "retained_gold": 3
+        },
+        "1400": {
+          "prompt_tokens": 1758,
+          "retained_gold": 3
+        },
+        "1600": {
+          "prompt_tokens": 1758,
+          "retained_gold": 3
+        },
+        "2200": {
+          "prompt_tokens": 1758,
+          "retained_gold": 3
+        },
+        "3200": {
+          "prompt_tokens": 1758,
+          "retained_gold": 3
+        }
+      },
+      "trace": {
+        "route": "local_graph",
+        "hops": 2,
+        "entities": 17,
+        "relationships": 17,
+        "communities": 0,
+        "fallback": false
+      }
+    },
+    {
+      "id": "mh-28",
+      "config": "local_hops_2",
+      "route": "local_graph",
+      "hops": 2,
+      "latency_ms": 2670.21,
+      "error": null,
+      "required_gold": 3,
+      "gold_in_results": 2,
+      "budgets": {
+        "1000": {
+          "prompt_tokens": 1350,
+          "retained_gold": 2
+        },
+        "1400": {
+          "prompt_tokens": 1526,
+          "retained_gold": 2
+        },
+        "1600": {
+          "prompt_tokens": 1526,
+          "retained_gold": 2
+        },
+        "2200": {
+          "prompt_tokens": 1526,
+          "retained_gold": 2
+        },
+        "3200": {
+          "prompt_tokens": 1526,
+          "retained_gold": 2
+        }
+      },
+      "trace": {
+        "route": "local_graph",
+        "hops": 2,
+        "entities": 18,
+        "relationships": 19,
+        "communities": 0,
+        "fallback": false
+      }
+    },
+    {
+      "id": "mh-29",
+      "config": "local_hops_2",
+      "route": "local_graph",
+      "hops": 2,
+      "latency_ms": 1291.12,
+      "error": null,
+      "required_gold": 2,
+      "gold_in_results": 2,
+      "budgets": {
+        "1000": {
+          "prompt_tokens": 1299,
+          "retained_gold": 2
+        },
+        "1400": {
+          "prompt_tokens": 1493,
+          "retained_gold": 2
+        },
+        "1600": {
+          "prompt_tokens": 1797,
+          "retained_gold": 2
+        },
+        "2200": {
+          "prompt_tokens": 1797,
+          "retained_gold": 2
+        },
+        "3200": {
+          "prompt_tokens": 1797,
+          "retained_gold": 2
+        }
+      },
+      "trace": {
+        "route": "local_graph",
+        "hops": 2,
+        "entities": 6,
+        "relationships": 5,
+        "communities": 0,
+        "fallback": false
+      }
+    },
+    {
+      "id": "mh-30",
+      "config": "local_hops_2",
+      "route": "local_graph",
+      "hops": 2,
+      "latency_ms": 1480.08,
+      "error": null,
+      "required_gold": 3,
+      "gold_in_results": 2,
+      "budgets": {
+        "1000": {
+          "prompt_tokens": 1169,
+          "retained_gold": 2
+        },
+        "1400": {
+          "prompt_tokens": 1777,
+          "retained_gold": 2
+        },
+        "1600": {
+          "prompt_tokens": 1777,
+          "retained_gold": 2
+        },
+        "2200": {
+          "prompt_tokens": 1777,
+          "retained_gold": 2
+        },
+        "3200": {
+          "prompt_tokens": 1777,
+          "retained_gold": 2
+        }
+      },
+      "trace": {
+        "route": "local_graph",
+        "hops": 2,
+        "entities": 13,
+        "relationships": 10,
+        "communities": 0,
+        "fallback": false
+      }
+    },
+    {
+      "id": "mh-31",
+      "config": "local_hops_2",
+      "route": "local_graph",
+      "hops": 2,
+      "latency_ms": 1534.93,
+      "error": null,
+      "required_gold": 3,
+      "gold_in_results": 3,
+      "budgets": {
+        "1000": {
+          "prompt_tokens": 1315,
+          "retained_gold": 3
+        },
+        "1400": {
+          "prompt_tokens": 1795,
+          "retained_gold": 3
+        },
+        "1600": {
+          "prompt_tokens": 1795,
+          "retained_gold": 3
+        },
+        "2200": {
+          "prompt_tokens": 1795,
+          "retained_gold": 3
+        },
+        "3200": {
+          "prompt_tokens": 1795,
+          "retained_gold": 3
+        }
+      },
+      "trace": {
+        "route": "local_graph",
+        "hops": 2,
+        "entities": 17,
+        "relationships": 18,
+        "communities": 0,
+        "fallback": false
+      }
+    },
+    {
+      "id": "mh-32",
+      "config": "local_hops_2",
+      "route": "local_graph",
+      "hops": 2,
+      "latency_ms": 1447.58,
+      "error": null,
+      "required_gold": 4,
+      "gold_in_results": 3,
+      "budgets": {
+        "1000": {
+          "prompt_tokens": 1285,
+          "retained_gold": 3
+        },
+        "1400": {
+          "prompt_tokens": 1589,
+          "retained_gold": 3
+        },
+        "1600": {
+          "prompt_tokens": 1893,
+          "retained_gold": 3
+        },
+        "2200": {
+          "prompt_tokens": 1893,
+          "retained_gold": 3
+        },
+        "3200": {
+          "prompt_tokens": 1893,
+          "retained_gold": 3
+        }
+      },
+      "trace": {
+        "route": "local_graph",
+        "hops": 2,
+        "entities": 18,
+        "relationships": 18,
+        "communities": 0,
+        "fallback": false
+      }
+    },
+    {
+      "id": "mh-33",
+      "config": "local_hops_2",
+      "route": "local_graph",
+      "hops": 2,
+      "latency_ms": 2776.41,
+      "error": null,
+      "required_gold": 3,
+      "gold_in_results": 2,
+      "budgets": {
+        "1000": {
+          "prompt_tokens": 1352,
+          "retained_gold": 2
+        },
+        "1400": {
+          "prompt_tokens": 1352,
+          "retained_gold": 2
+        },
+        "1600": {
+          "prompt_tokens": 1352,
+          "retained_gold": 2
+        },
+        "2200": {
+          "prompt_tokens": 1352,
+          "retained_gold": 2
+        },
+        "3200": {
+          "prompt_tokens": 1352,
+          "retained_gold": 2
+        }
+      },
+      "trace": {
+        "route": "local_graph",
+        "hops": 2,
+        "entities": 13,
+        "relationships": 13,
+        "communities": 0,
+        "fallback": false
+      }
+    },
+    {
+      "id": "mh-34",
+      "config": "local_hops_2",
+      "route": "local_graph",
+      "hops": 2,
+      "latency_ms": 4229.31,
+      "error": null,
+      "required_gold": 3,
+      "gold_in_results": 3,
+      "budgets": {
+        "1000": {
+          "prompt_tokens": 1280,
+          "retained_gold": 3
+        },
+        "1400": {
+          "prompt_tokens": 1727,
+          "retained_gold": 3
+        },
+        "1600": {
+          "prompt_tokens": 1727,
+          "retained_gold": 3
+        },
+        "2200": {
+          "prompt_tokens": 1727,
+          "retained_gold": 3
+        },
+        "3200": {
+          "prompt_tokens": 1727,
+          "retained_gold": 3
+        }
+      },
+      "trace": {
+        "route": "local_graph",
+        "hops": 2,
+        "entities": 13,
+        "relationships": 10,
+        "communities": 0,
+        "fallback": false
+      }
+    },
+    {
+      "id": "mh-01",
+      "config": "global_limit_3",
+      "route": "global_graph",
+      "hops": null,
+      "latency_ms": 3240.82,
+      "error": null,
+      "required_gold": 2,
+      "gold_in_results": 2,
+      "budgets": {
+        "1000": {
+          "prompt_tokens": 1404,
+          "retained_gold": 2
+        },
+        "1400": {
+          "prompt_tokens": 1404,
+          "retained_gold": 2
+        },
+        "1600": {
+          "prompt_tokens": 1903,
+          "retained_gold": 2
+        },
+        "2200": {
+          "prompt_tokens": 1903,
+          "retained_gold": 2
+        },
+        "3200": {
+          "prompt_tokens": 1903,
+          "retained_gold": 2
+        }
+      },
+      "trace": {
+        "route": "global_graph",
+        "hops": null,
+        "entities": 0,
+        "relationships": 0,
+        "communities": 3,
+        "fallback": false
+      }
+    },
+    {
+      "id": "mh-03",
+      "config": "global_limit_3",
+      "route": "global_graph",
+      "hops": null,
+      "latency_ms": 1678.26,
+      "error": null,
+      "required_gold": 2,
+      "gold_in_results": 2,
+      "budgets": {
+        "1000": {
+          "prompt_tokens": 1394,
+          "retained_gold": 2
+        },
+        "1400": {
+          "prompt_tokens": 1394,
+          "retained_gold": 2
+        },
+        "1600": {
+          "prompt_tokens": 1874,
+          "retained_gold": 2
+        },
+        "2200": {
+          "prompt_tokens": 1874,
+          "retained_gold": 2
+        },
+        "3200": {
+          "prompt_tokens": 1874,
+          "retained_gold": 2
+        }
+      },
+      "trace": {
+        "route": "global_graph",
+        "hops": null,
+        "entities": 0,
+        "relationships": 0,
+        "communities": 3,
+        "fallback": false
+      }
+    },
+    {
+      "id": "mh-05",
+      "config": "global_limit_3",
+      "route": "global_graph",
+      "hops": null,
+      "latency_ms": 1870.09,
+      "error": null,
+      "required_gold": 2,
+      "gold_in_results": 2,
+      "budgets": {
+        "1000": {
+          "prompt_tokens": 1178,
+          "retained_gold": 2
+        },
+        "1400": {
+          "prompt_tokens": 1681,
+          "retained_gold": 2
+        },
+        "1600": {
+          "prompt_tokens": 1681,
+          "retained_gold": 2
+        },
+        "2200": {
+          "prompt_tokens": 1681,
+          "retained_gold": 2
+        },
+        "3200": {
+          "prompt_tokens": 1681,
+          "retained_gold": 2
+        }
+      },
+      "trace": {
+        "route": "global_graph",
+        "hops": null,
+        "entities": 0,
+        "relationships": 0,
+        "communities": 3,
+        "fallback": false
+      }
+    },
+    {
+      "id": "mh-07",
+      "config": "global_limit_3",
+      "route": "global_graph",
+      "hops": null,
+      "latency_ms": 1534.21,
+      "error": null,
+      "required_gold": 3,
+      "gold_in_results": 3,
+      "budgets": {
+        "1000": {
+          "prompt_tokens": 1412,
+          "retained_gold": 3
+        },
+        "1400": {
+          "prompt_tokens": 1412,
+          "retained_gold": 3
+        },
+        "1600": {
+          "prompt_tokens": 1910,
+          "retained_gold": 3
+        },
+        "2200": {
+          "prompt_tokens": 1910,
+          "retained_gold": 3
+        },
+        "3200": {
+          "prompt_tokens": 1910,
+          "retained_gold": 3
+        }
+      },
+      "trace": {
+        "route": "global_graph",
+        "hops": null,
+        "entities": 0,
+        "relationships": 0,
+        "communities": 3,
+        "fallback": false
+      }
+    },
+    {
+      "id": "mh-09",
+      "config": "global_limit_3",
+      "route": "global_graph",
+      "hops": null,
+      "latency_ms": 1608.23,
+      "error": null,
+      "required_gold": 3,
+      "gold_in_results": 1,
+      "budgets": {
+        "1000": {
+          "prompt_tokens": 1057,
+          "retained_gold": 1
+        },
+        "1400": {
+          "prompt_tokens": 1556,
+          "retained_gold": 1
+        },
+        "1600": {
+          "prompt_tokens": 1556,
+          "retained_gold": 1
+        },
+        "2200": {
+          "prompt_tokens": 1556,
+          "retained_gold": 1
+        },
+        "3200": {
+          "prompt_tokens": 1556,
+          "retained_gold": 1
+        }
+      },
+      "trace": {
+        "route": "global_graph",
+        "hops": null,
+        "entities": 0,
+        "relationships": 0,
+        "communities": 3,
+        "fallback": false
+      }
+    },
+    {
+      "id": "mh-11",
+      "config": "global_limit_3",
+      "route": "global_graph",
+      "hops": null,
+      "latency_ms": 1759.84,
+      "error": null,
+      "required_gold": 2,
+      "gold_in_results": 2,
+      "budgets": {
+        "1000": {
+          "prompt_tokens": 1403,
+          "retained_gold": 2
+        },
+        "1400": {
+          "prompt_tokens": 1403,
+          "retained_gold": 2
+        },
+        "1600": {
+          "prompt_tokens": 1901,
+          "retained_gold": 2
+        },
+        "2200": {
+          "prompt_tokens": 1901,
+          "retained_gold": 2
+        },
+        "3200": {
+          "prompt_tokens": 1901,
+          "retained_gold": 2
+        }
+      },
+      "trace": {
+        "route": "global_graph",
+        "hops": null,
+        "entities": 0,
+        "relationships": 0,
+        "communities": 3,
+        "fallback": false
+      }
+    },
+    {
+      "id": "mh-13",
+      "config": "global_limit_3",
+      "route": "global_graph",
+      "hops": null,
+      "latency_ms": 2021.69,
+      "error": null,
+      "required_gold": 2,
+      "gold_in_results": 2,
+      "budgets": {
+        "1000": {
+          "prompt_tokens": 995,
+          "retained_gold": 2
+        },
+        "1400": {
+          "prompt_tokens": 1490,
+          "retained_gold": 2
+        },
+        "1600": {
+          "prompt_tokens": 1490,
+          "retained_gold": 2
+        },
+        "2200": {
+          "prompt_tokens": 1490,
+          "retained_gold": 2
+        },
+        "3200": {
+          "prompt_tokens": 1490,
+          "retained_gold": 2
+        }
+      },
+      "trace": {
+        "route": "global_graph",
+        "hops": null,
+        "entities": 0,
+        "relationships": 0,
+        "communities": 3,
+        "fallback": false
+      }
+    },
+    {
+      "id": "mh-15",
+      "config": "global_limit_3",
+      "route": "global_graph",
+      "hops": null,
+      "latency_ms": 2919.11,
+      "error": null,
+      "required_gold": 3,
+      "gold_in_results": 2,
+      "budgets": {
+        "1000": {
+          "prompt_tokens": 1051,
+          "retained_gold": 2
+        },
+        "1400": {
+          "prompt_tokens": 1550,
+          "retained_gold": 2
+        },
+        "1600": {
+          "prompt_tokens": 1550,
+          "retained_gold": 2
+        },
+        "2200": {
+          "prompt_tokens": 1550,
+          "retained_gold": 2
+        },
+        "3200": {
+          "prompt_tokens": 1550,
+          "retained_gold": 2
+        }
+      },
+      "trace": {
+        "route": "global_graph",
+        "hops": null,
+        "entities": 0,
+        "relationships": 0,
+        "communities": 3,
+        "fallback": false
+      }
+    },
+    {
+      "id": "mh-17",
+      "config": "global_limit_3",
+      "route": "global_graph",
+      "hops": null,
+      "latency_ms": 2582.48,
+      "error": null,
+      "required_gold": 2,
+      "gold_in_results": 2,
+      "budgets": {
+        "1000": {
+          "prompt_tokens": 1421,
+          "retained_gold": 2
+        },
+        "1400": {
+          "prompt_tokens": 1421,
+          "retained_gold": 2
+        },
+        "1600": {
+          "prompt_tokens": 1919,
+          "retained_gold": 2
+        },
+        "2200": {
+          "prompt_tokens": 1919,
+          "retained_gold": 2
+        },
+        "3200": {
+          "prompt_tokens": 1919,
+          "retained_gold": 2
+        }
+      },
+      "trace": {
+        "route": "global_graph",
+        "hops": null,
+        "entities": 0,
+        "relationships": 0,
+        "communities": 3,
+        "fallback": false
+      }
+    },
+    {
+      "id": "mh-19",
+      "config": "global_limit_3",
+      "route": "global_graph",
+      "hops": null,
+      "latency_ms": 1454.99,
+      "error": null,
+      "required_gold": 3,
+      "gold_in_results": 2,
+      "budgets": {
+        "1000": {
+          "prompt_tokens": 1422,
+          "retained_gold": 2
+        },
+        "1400": {
+          "prompt_tokens": 1422,
+          "retained_gold": 2
+        },
+        "1600": {
+          "prompt_tokens": 1921,
+          "retained_gold": 2
+        },
+        "2200": {
+          "prompt_tokens": 1921,
+          "retained_gold": 2
+        },
+        "3200": {
+          "prompt_tokens": 1921,
+          "retained_gold": 2
+        }
+      },
+      "trace": {
+        "route": "global_graph",
+        "hops": null,
+        "entities": 0,
+        "relationships": 0,
+        "communities": 3,
+        "fallback": false
+      }
+    },
+    {
+      "id": "mh-21",
+      "config": "global_limit_3",
+      "route": "global_graph",
+      "hops": null,
+      "latency_ms": 2017.25,
+      "error": null,
+      "required_gold": 2,
+      "gold_in_results": 1,
+      "budgets": {
+        "1000": {
+          "prompt_tokens": 926,
+          "retained_gold": 1
+        },
+        "1400": {
+          "prompt_tokens": 1430,
+          "retained_gold": 1
+        },
+        "1600": {
+          "prompt_tokens": 1929,
+          "retained_gold": 1
+        },
+        "2200": {
+          "prompt_tokens": 1929,
+          "retained_gold": 1
+        },
+        "3200": {
+          "prompt_tokens": 1929,
+          "retained_gold": 1
+        }
+      },
+      "trace": {
+        "route": "global_graph",
+        "hops": null,
+        "entities": 0,
+        "relationships": 0,
+        "communities": 3,
+        "fallback": false
+      }
+    },
+    {
+      "id": "mh-23",
+      "config": "global_limit_3",
+      "route": "global_graph",
+      "hops": null,
+      "latency_ms": 1724.19,
+      "error": null,
+      "required_gold": 3,
+      "gold_in_results": 2,
+      "budgets": {
+        "1000": {
+          "prompt_tokens": 1242,
+          "retained_gold": 2
+        },
+        "1400": {
+          "prompt_tokens": 1741,
+          "retained_gold": 2
+        },
+        "1600": {
+          "prompt_tokens": 1741,
+          "retained_gold": 2
+        },
+        "2200": {
+          "prompt_tokens": 1741,
+          "retained_gold": 2
+        },
+        "3200": {
+          "prompt_tokens": 1741,
+          "retained_gold": 2
+        }
+      },
+      "trace": {
+        "route": "global_graph",
+        "hops": null,
+        "entities": 0,
+        "relationships": 0,
+        "communities": 3,
+        "fallback": false
+      }
+    },
+    {
+      "id": "mh-27",
+      "config": "global_limit_3",
+      "route": "global_graph",
+      "hops": null,
+      "latency_ms": 2289.29,
+      "error": null,
+      "required_gold": 5,
+      "gold_in_results": 3,
+      "budgets": {
+        "1000": {
+          "prompt_tokens": 1397,
+          "retained_gold": 3
+        },
+        "1400": {
+          "prompt_tokens": 1397,
+          "retained_gold": 3
+        },
+        "1600": {
+          "prompt_tokens": 1896,
+          "retained_gold": 3
+        },
+        "2200": {
+          "prompt_tokens": 1896,
+          "retained_gold": 3
+        },
+        "3200": {
+          "prompt_tokens": 1896,
+          "retained_gold": 3
+        }
+      },
+      "trace": {
+        "route": "global_graph",
+        "hops": null,
+        "entities": 0,
+        "relationships": 0,
+        "communities": 3,
+        "fallback": false
+      }
+    },
+    {
+      "id": "mh-28",
+      "config": "global_limit_3",
+      "route": "global_graph",
+      "hops": null,
+      "latency_ms": 1359.99,
+      "error": null,
+      "required_gold": 3,
+      "gold_in_results": 3,
+      "budgets": {
+        "1000": {
+          "prompt_tokens": 1394,
+          "retained_gold": 3
+        },
+        "1400": {
+          "prompt_tokens": 1394,
+          "retained_gold": 3
+        },
+        "1600": {
+          "prompt_tokens": 1892,
+          "retained_gold": 3
+        },
+        "2200": {
+          "prompt_tokens": 1892,
+          "retained_gold": 3
+        },
+        "3200": {
+          "prompt_tokens": 1892,
+          "retained_gold": 3
+        }
+      },
+      "trace": {
+        "route": "global_graph",
+        "hops": null,
+        "entities": 0,
+        "relationships": 0,
+        "communities": 3,
+        "fallback": false
+      }
+    },
+    {
+      "id": "mh-29",
+      "config": "global_limit_3",
+      "route": "global_graph",
+      "hops": null,
+      "latency_ms": 1446.36,
+      "error": null,
+      "required_gold": 2,
+      "gold_in_results": 2,
+      "budgets": {
+        "1000": {
+          "prompt_tokens": 1362,
+          "retained_gold": 2
+        },
+        "1400": {
+          "prompt_tokens": 1362,
+          "retained_gold": 2
+        },
+        "1600": {
+          "prompt_tokens": 1857,
+          "retained_gold": 2
+        },
+        "2200": {
+          "prompt_tokens": 1857,
+          "retained_gold": 2
+        },
+        "3200": {
+          "prompt_tokens": 1857,
+          "retained_gold": 2
+        }
+      },
+      "trace": {
+        "route": "global_graph",
+        "hops": null,
+        "entities": 0,
+        "relationships": 0,
+        "communities": 3,
+        "fallback": false
+      }
+    },
+    {
+      "id": "mh-30",
+      "config": "global_limit_3",
+      "route": "global_graph",
+      "hops": null,
+      "latency_ms": 2624.78,
+      "error": null,
+      "required_gold": 3,
+      "gold_in_results": 1,
+      "budgets": {
+        "1000": {
+          "prompt_tokens": 1395,
+          "retained_gold": 1
+        },
+        "1400": {
+          "prompt_tokens": 1395,
+          "retained_gold": 1
+        },
+        "1600": {
+          "prompt_tokens": 1899,
+          "retained_gold": 1
+        },
+        "2200": {
+          "prompt_tokens": 1899,
+          "retained_gold": 1
+        },
+        "3200": {
+          "prompt_tokens": 1899,
+          "retained_gold": 1
+        }
+      },
+      "trace": {
+        "route": "global_graph",
+        "hops": null,
+        "entities": 0,
+        "relationships": 0,
+        "communities": 3,
+        "fallback": false
+      }
+    },
+    {
+      "id": "mh-31",
+      "config": "global_limit_3",
+      "route": "global_graph",
+      "hops": null,
+      "latency_ms": 2693.07,
+      "error": null,
+      "required_gold": 3,
+      "gold_in_results": 1,
+      "budgets": {
+        "1000": {
+          "prompt_tokens": 1397,
+          "retained_gold": 1
+        },
+        "1400": {
+          "prompt_tokens": 1397,
+          "retained_gold": 1
+        },
+        "1600": {
+          "prompt_tokens": 1898,
+          "retained_gold": 1
+        },
+        "2200": {
+          "prompt_tokens": 1898,
+          "retained_gold": 1
+        },
+        "3200": {
+          "prompt_tokens": 1898,
+          "retained_gold": 1
+        }
+      },
+      "trace": {
+        "route": "global_graph",
+        "hops": null,
+        "entities": 0,
+        "relationships": 0,
+        "communities": 3,
+        "fallback": false
+      }
+    },
+    {
+      "id": "mh-32",
+      "config": "global_limit_3",
+      "route": "global_graph",
+      "hops": null,
+      "latency_ms": 2125.92,
+      "error": null,
+      "required_gold": 4,
+      "gold_in_results": 2,
+      "budgets": {
+        "1000": {
+          "prompt_tokens": 1399,
+          "retained_gold": 2
+        },
+        "1400": {
+          "prompt_tokens": 1399,
+          "retained_gold": 2
+        },
+        "1600": {
+          "prompt_tokens": 1898,
+          "retained_gold": 2
+        },
+        "2200": {
+          "prompt_tokens": 1898,
+          "retained_gold": 2
+        },
+        "3200": {
+          "prompt_tokens": 1898,
+          "retained_gold": 2
+        }
+      },
+      "trace": {
+        "route": "global_graph",
+        "hops": null,
+        "entities": 0,
+        "relationships": 0,
+        "communities": 3,
+        "fallback": false
+      }
+    },
+    {
+      "id": "mh-33",
+      "config": "global_limit_3",
+      "route": "global_graph",
+      "hops": null,
+      "latency_ms": 1695.02,
+      "error": null,
+      "required_gold": 3,
+      "gold_in_results": 3,
+      "budgets": {
+        "1000": {
+          "prompt_tokens": 1381,
+          "retained_gold": 3
+        },
+        "1400": {
+          "prompt_tokens": 1381,
+          "retained_gold": 3
+        },
+        "1600": {
+          "prompt_tokens": 1879,
+          "retained_gold": 3
+        },
+        "2200": {
+          "prompt_tokens": 1879,
+          "retained_gold": 3
+        },
+        "3200": {
+          "prompt_tokens": 1879,
+          "retained_gold": 3
+        }
+      },
+      "trace": {
+        "route": "global_graph",
+        "hops": null,
+        "entities": 0,
+        "relationships": 0,
+        "communities": 3,
+        "fallback": false
+      }
+    },
+    {
+      "id": "mh-34",
+      "config": "global_limit_3",
+      "route": "global_graph",
+      "hops": null,
+      "latency_ms": 2975.84,
+      "error": null,
+      "required_gold": 3,
+      "gold_in_results": 2,
+      "budgets": {
+        "1000": {
+          "prompt_tokens": 1394,
+          "retained_gold": 2
+        },
+        "1400": {
+          "prompt_tokens": 1394,
+          "retained_gold": 2
+        },
+        "1600": {
+          "prompt_tokens": 1893,
+          "retained_gold": 2
+        },
+        "2200": {
+          "prompt_tokens": 1893,
+          "retained_gold": 2
+        },
+        "3200": {
+          "prompt_tokens": 1893,
+          "retained_gold": 2
+        }
+      },
+      "trace": {
+        "route": "global_graph",
+        "hops": null,
+        "entities": 0,
+        "relationships": 0,
+        "communities": 3,
+        "fallback": false
+      }
+    },
+    {
+      "id": "mh-01",
+      "config": "global_limit_5",
+      "route": "global_graph",
+      "hops": null,
+      "latency_ms": 6627.88,
+      "error": null,
+      "required_gold": 2,
+      "gold_in_results": 2,
+      "budgets": {
+        "1000": {
+          "prompt_tokens": 1404,
+          "retained_gold": 2
+        },
+        "1400": {
+          "prompt_tokens": 1404,
+          "retained_gold": 2
+        },
+        "1600": {
+          "prompt_tokens": 1903,
+          "retained_gold": 2
+        },
+        "2200": {
+          "prompt_tokens": 2402,
+          "retained_gold": 2
+        },
+        "3200": {
+          "prompt_tokens": 2901,
+          "retained_gold": 2
+        }
+      },
+      "trace": {
+        "route": "global_graph",
+        "hops": null,
+        "entities": 0,
+        "relationships": 0,
+        "communities": 4,
+        "fallback": false
+      }
+    },
+    {
+      "id": "mh-03",
+      "config": "global_limit_5",
+      "route": "global_graph",
+      "hops": null,
+      "latency_ms": 6892.67,
+      "error": null,
+      "required_gold": 2,
+      "gold_in_results": 2,
+      "budgets": {
+        "1000": {
+          "prompt_tokens": 1394,
+          "retained_gold": 2
+        },
+        "1400": {
+          "prompt_tokens": 1394,
+          "retained_gold": 2
+        },
+        "1600": {
+          "prompt_tokens": 1874,
+          "retained_gold": 2
+        },
+        "2200": {
+          "prompt_tokens": 2373,
+          "retained_gold": 2
+        },
+        "3200": {
+          "prompt_tokens": 2872,
+          "retained_gold": 2
+        }
+      },
+      "trace": {
+        "route": "global_graph",
+        "hops": null,
+        "entities": 0,
+        "relationships": 0,
+        "communities": 4,
+        "fallback": false
+      }
+    },
+    {
+      "id": "mh-05",
+      "config": "global_limit_5",
+      "route": "global_graph",
+      "hops": null,
+      "latency_ms": 4404.34,
+      "error": null,
+      "required_gold": 2,
+      "gold_in_results": 2,
+      "budgets": {
+        "1000": {
+          "prompt_tokens": 1178,
+          "retained_gold": 2
+        },
+        "1400": {
+          "prompt_tokens": 1681,
+          "retained_gold": 2
+        },
+        "1600": {
+          "prompt_tokens": 1681,
+          "retained_gold": 2
+        },
+        "2200": {
+          "prompt_tokens": 2172,
+          "retained_gold": 2
+        },
+        "3200": {
+          "prompt_tokens": 2671,
+          "retained_gold": 2
+        }
+      },
+      "trace": {
+        "route": "global_graph",
+        "hops": null,
+        "entities": 0,
+        "relationships": 0,
+        "communities": 4,
+        "fallback": false
+      }
+    },
+    {
+      "id": "mh-07",
+      "config": "global_limit_5",
+      "route": "global_graph",
+      "hops": null,
+      "latency_ms": 3084.87,
+      "error": null,
+      "required_gold": 3,
+      "gold_in_results": 3,
+      "budgets": {
+        "1000": {
+          "prompt_tokens": 1412,
+          "retained_gold": 3
+        },
+        "1400": {
+          "prompt_tokens": 1412,
+          "retained_gold": 3
+        },
+        "1600": {
+          "prompt_tokens": 1910,
+          "retained_gold": 3
+        },
+        "2200": {
+          "prompt_tokens": 2413,
+          "retained_gold": 3
+        },
+        "3200": {
+          "prompt_tokens": 2904,
+          "retained_gold": 3
+        }
+      },
+      "trace": {
+        "route": "global_graph",
+        "hops": null,
+        "entities": 0,
+        "relationships": 0,
+        "communities": 4,
+        "fallback": false
+      }
+    },
+    {
+      "id": "mh-09",
+      "config": "global_limit_5",
+      "route": "global_graph",
+      "hops": null,
+      "latency_ms": 2267.31,
+      "error": null,
+      "required_gold": 3,
+      "gold_in_results": 2,
+      "budgets": {
+        "1000": {
+          "prompt_tokens": 1057,
+          "retained_gold": 2
+        },
+        "1400": {
+          "prompt_tokens": 1556,
+          "retained_gold": 2
+        },
+        "1600": {
+          "prompt_tokens": 1556,
+          "retained_gold": 2
+        },
+        "2200": {
+          "prompt_tokens": 2554,
+          "retained_gold": 2
+        },
+        "3200": {
+          "prompt_tokens": 2554,
+          "retained_gold": 2
+        }
+      },
+      "trace": {
+        "route": "global_graph",
+        "hops": null,
+        "entities": 0,
+        "relationships": 0,
+        "communities": 4,
+        "fallback": false
+      }
+    },
+    {
+      "id": "mh-11",
+      "config": "global_limit_5",
+      "route": "global_graph",
+      "hops": null,
+      "latency_ms": 3467.01,
+      "error": null,
+      "required_gold": 2,
+      "gold_in_results": 2,
+      "budgets": {
+        "1000": {
+          "prompt_tokens": 1403,
+          "retained_gold": 2
+        },
+        "1400": {
+          "prompt_tokens": 1403,
+          "retained_gold": 2
+        },
+        "1600": {
+          "prompt_tokens": 1901,
+          "retained_gold": 2
+        },
+        "2200": {
+          "prompt_tokens": 2400,
+          "retained_gold": 2
+        },
+        "3200": {
+          "prompt_tokens": 2899,
+          "retained_gold": 2
+        }
+      },
+      "trace": {
+        "route": "global_graph",
+        "hops": null,
+        "entities": 0,
+        "relationships": 0,
+        "communities": 4,
+        "fallback": false
+      }
+    },
+    {
+      "id": "mh-13",
+      "config": "global_limit_5",
+      "route": "global_graph",
+      "hops": null,
+      "latency_ms": 2927.03,
+      "error": null,
+      "required_gold": 2,
+      "gold_in_results": 2,
+      "budgets": {
+        "1000": {
+          "prompt_tokens": 980,
+          "retained_gold": 2
+        },
+        "1400": {
+          "prompt_tokens": 1475,
+          "retained_gold": 2
+        },
+        "1600": {
+          "prompt_tokens": 1978,
+          "retained_gold": 2
+        },
+        "2200": {
+          "prompt_tokens": 2469,
+          "retained_gold": 2
+        },
+        "3200": {
+          "prompt_tokens": 2469,
+          "retained_gold": 2
+        }
+      },
+      "trace": {
+        "route": "global_graph",
+        "hops": null,
+        "entities": 0,
+        "relationships": 0,
+        "communities": 4,
+        "fallback": false
+      }
+    },
+    {
+      "id": "mh-15",
+      "config": "global_limit_5",
+      "route": "global_graph",
+      "hops": null,
+      "latency_ms": 1986.71,
+      "error": null,
+      "required_gold": 3,
+      "gold_in_results": 2,
+      "budgets": {
+        "1000": {
+          "prompt_tokens": 1051,
+          "retained_gold": 2
+        },
+        "1400": {
+          "prompt_tokens": 1550,
+          "retained_gold": 2
+        },
+        "1600": {
+          "prompt_tokens": 1550,
+          "retained_gold": 2
+        },
+        "2200": {
+          "prompt_tokens": 2548,
+          "retained_gold": 2
+        },
+        "3200": {
+          "prompt_tokens": 2548,
+          "retained_gold": 2
+        }
+      },
+      "trace": {
+        "route": "global_graph",
+        "hops": null,
+        "entities": 0,
+        "relationships": 0,
+        "communities": 4,
+        "fallback": false
+      }
+    },
+    {
+      "id": "mh-17",
+      "config": "global_limit_5",
+      "route": "global_graph",
+      "hops": null,
+      "latency_ms": 2008.97,
+      "error": null,
+      "required_gold": 2,
+      "gold_in_results": 2,
+      "budgets": {
+        "1000": {
+          "prompt_tokens": 1421,
+          "retained_gold": 2
+        },
+        "1400": {
+          "prompt_tokens": 1421,
+          "retained_gold": 2
+        },
+        "1600": {
+          "prompt_tokens": 1919,
+          "retained_gold": 2
+        },
+        "2200": {
+          "prompt_tokens": 2604,
+          "retained_gold": 2
+        },
+        "3200": {
+          "prompt_tokens": 2604,
+          "retained_gold": 2
+        }
+      },
+      "trace": {
+        "route": "global_graph",
+        "hops": null,
+        "entities": 0,
+        "relationships": 0,
+        "communities": 4,
+        "fallback": false
+      }
+    },
+    {
+      "id": "mh-19",
+      "config": "global_limit_5",
+      "route": "global_graph",
+      "hops": null,
+      "latency_ms": 2352.62,
+      "error": null,
+      "required_gold": 3,
+      "gold_in_results": 3,
+      "budgets": {
+        "1000": {
+          "prompt_tokens": 1422,
+          "retained_gold": 3
+        },
+        "1400": {
+          "prompt_tokens": 1422,
+          "retained_gold": 3
+        },
+        "1600": {
+          "prompt_tokens": 1921,
+          "retained_gold": 3
+        },
+        "2200": {
+          "prompt_tokens": 2420,
+          "retained_gold": 3
+        },
+        "3200": {
+          "prompt_tokens": 2919,
+          "retained_gold": 3
+        }
+      },
+      "trace": {
+        "route": "global_graph",
+        "hops": null,
+        "entities": 0,
+        "relationships": 0,
+        "communities": 4,
+        "fallback": false
+      }
+    },
+    {
+      "id": "mh-21",
+      "config": "global_limit_5",
+      "route": "global_graph",
+      "hops": null,
+      "latency_ms": 2411.19,
+      "error": null,
+      "required_gold": 2,
+      "gold_in_results": 1,
+      "budgets": {
+        "1000": {
+          "prompt_tokens": 1417,
+          "retained_gold": 1
+        },
+        "1400": {
+          "prompt_tokens": 1417,
+          "retained_gold": 1
+        },
+        "1600": {
+          "prompt_tokens": 1916,
+          "retained_gold": 1
+        },
+        "2200": {
+          "prompt_tokens": 2415,
+          "retained_gold": 1
+        },
+        "3200": {
+          "prompt_tokens": 2914,
+          "retained_gold": 1
+        }
+      },
+      "trace": {
+        "route": "global_graph",
+        "hops": null,
+        "entities": 0,
+        "relationships": 0,
+        "communities": 4,
+        "fallback": false
+      }
+    },
+    {
+      "id": "mh-23",
+      "config": "global_limit_5",
+      "route": "global_graph",
+      "hops": null,
+      "latency_ms": 2111.84,
+      "error": null,
+      "required_gold": 3,
+      "gold_in_results": 3,
+      "budgets": {
+        "1000": {
+          "prompt_tokens": 1242,
+          "retained_gold": 3
+        },
+        "1400": {
+          "prompt_tokens": 1741,
+          "retained_gold": 3
+        },
+        "1600": {
+          "prompt_tokens": 1741,
+          "retained_gold": 3
+        },
+        "2200": {
+          "prompt_tokens": 2240,
+          "retained_gold": 3
+        },
+        "3200": {
+          "prompt_tokens": 2739,
+          "retained_gold": 3
+        }
+      },
+      "trace": {
+        "route": "global_graph",
+        "hops": null,
+        "entities": 0,
+        "relationships": 0,
+        "communities": 4,
+        "fallback": false
+      }
+    },
+    {
+      "id": "mh-27",
+      "config": "global_limit_5",
+      "route": "global_graph",
+      "hops": null,
+      "latency_ms": 5901.72,
+      "error": null,
+      "required_gold": 5,
+      "gold_in_results": 5,
+      "budgets": {
+        "1000": {
+          "prompt_tokens": 1397,
+          "retained_gold": 5
+        },
+        "1400": {
+          "prompt_tokens": 1397,
+          "retained_gold": 5
+        },
+        "1600": {
+          "prompt_tokens": 1896,
+          "retained_gold": 5
+        },
+        "2200": {
+          "prompt_tokens": 2395,
+          "retained_gold": 5
+        },
+        "3200": {
+          "prompt_tokens": 2894,
+          "retained_gold": 5
+        }
+      },
+      "trace": {
+        "route": "global_graph",
+        "hops": null,
+        "entities": 0,
+        "relationships": 0,
+        "communities": 4,
+        "fallback": false
+      }
+    },
+    {
+      "id": "mh-28",
+      "config": "global_limit_5",
+      "route": "global_graph",
+      "hops": null,
+      "latency_ms": 3126.83,
+      "error": null,
+      "required_gold": 3,
+      "gold_in_results": 3,
+      "budgets": {
+        "1000": {
+          "prompt_tokens": 1394,
+          "retained_gold": 3
+        },
+        "1400": {
+          "prompt_tokens": 1394,
+          "retained_gold": 3
+        },
+        "1600": {
+          "prompt_tokens": 1892,
+          "retained_gold": 3
+        },
+        "2200": {
+          "prompt_tokens": 2391,
+          "retained_gold": 3
+        },
+        "3200": {
+          "prompt_tokens": 2890,
+          "retained_gold": 3
+        }
+      },
+      "trace": {
+        "route": "global_graph",
+        "hops": null,
+        "entities": 0,
+        "relationships": 0,
+        "communities": 4,
+        "fallback": false
+      }
+    },
+    {
+      "id": "mh-29",
+      "config": "global_limit_5",
+      "route": "global_graph",
+      "hops": null,
+      "latency_ms": 1498.15,
+      "error": null,
+      "required_gold": 2,
+      "gold_in_results": 2,
+      "budgets": {
+        "1000": {
+          "prompt_tokens": 1362,
+          "retained_gold": 2
+        },
+        "1400": {
+          "prompt_tokens": 1362,
+          "retained_gold": 2
+        },
+        "1600": {
+          "prompt_tokens": 1842,
+          "retained_gold": 2
+        },
+        "2200": {
+          "prompt_tokens": 2341,
+          "retained_gold": 2
+        },
+        "3200": {
+          "prompt_tokens": 2840,
+          "retained_gold": 2
+        }
+      },
+      "trace": {
+        "route": "global_graph",
+        "hops": null,
+        "entities": 0,
+        "relationships": 0,
+        "communities": 4,
+        "fallback": false
+      }
+    },
+    {
+      "id": "mh-30",
+      "config": "global_limit_5",
+      "route": "global_graph",
+      "hops": null,
+      "latency_ms": 2606.61,
+      "error": null,
+      "required_gold": 3,
+      "gold_in_results": 2,
+      "budgets": {
+        "1000": {
+          "prompt_tokens": 1395,
+          "retained_gold": 2
+        },
+        "1400": {
+          "prompt_tokens": 1395,
+          "retained_gold": 2
+        },
+        "1600": {
+          "prompt_tokens": 1886,
+          "retained_gold": 2
+        },
+        "2200": {
+          "prompt_tokens": 2366,
+          "retained_gold": 2
+        },
+        "3200": {
+          "prompt_tokens": 2846,
+          "retained_gold": 2
+        }
+      },
+      "trace": {
+        "route": "global_graph",
+        "hops": null,
+        "entities": 0,
+        "relationships": 0,
+        "communities": 4,
+        "fallback": false
+      }
+    },
+    {
+      "id": "mh-31",
+      "config": "global_limit_5",
+      "route": "global_graph",
+      "hops": null,
+      "latency_ms": 2382.97,
+      "error": null,
+      "required_gold": 3,
+      "gold_in_results": 3,
+      "budgets": {
+        "1000": {
+          "prompt_tokens": 1397,
+          "retained_gold": 3
+        },
+        "1400": {
+          "prompt_tokens": 1397,
+          "retained_gold": 3
+        },
+        "1600": {
+          "prompt_tokens": 1888,
+          "retained_gold": 3
+        },
+        "2200": {
+          "prompt_tokens": 2386,
+          "retained_gold": 3
+        },
+        "3200": {
+          "prompt_tokens": 2884,
+          "retained_gold": 3
+        }
+      },
+      "trace": {
+        "route": "global_graph",
+        "hops": null,
+        "entities": 0,
+        "relationships": 0,
+        "communities": 4,
+        "fallback": false
+      }
+    },
+    {
+      "id": "mh-32",
+      "config": "global_limit_5",
+      "route": "global_graph",
+      "hops": null,
+      "latency_ms": 2024.85,
+      "error": null,
+      "required_gold": 4,
+      "gold_in_results": 4,
+      "budgets": {
+        "1000": {
+          "prompt_tokens": 1399,
+          "retained_gold": 4
+        },
+        "1400": {
+          "prompt_tokens": 1399,
+          "retained_gold": 4
+        },
+        "1600": {
+          "prompt_tokens": 1898,
+          "retained_gold": 4
+        },
+        "2200": {
+          "prompt_tokens": 2397,
+          "retained_gold": 4
+        },
+        "3200": {
+          "prompt_tokens": 2896,
+          "retained_gold": 4
+        }
+      },
+      "trace": {
+        "route": "global_graph",
+        "hops": null,
+        "entities": 0,
+        "relationships": 0,
+        "communities": 4,
+        "fallback": false
+      }
+    },
+    {
+      "id": "mh-33",
+      "config": "global_limit_5",
+      "route": "global_graph",
+      "hops": null,
+      "latency_ms": 3337.22,
+      "error": null,
+      "required_gold": 3,
+      "gold_in_results": 3,
+      "budgets": {
+        "1000": {
+          "prompt_tokens": 1381,
+          "retained_gold": 3
+        },
+        "1400": {
+          "prompt_tokens": 1381,
+          "retained_gold": 3
+        },
+        "1600": {
+          "prompt_tokens": 1879,
+          "retained_gold": 3
+        },
+        "2200": {
+          "prompt_tokens": 2378,
+          "retained_gold": 3
+        },
+        "3200": {
+          "prompt_tokens": 2877,
+          "retained_gold": 3
+        }
+      },
+      "trace": {
+        "route": "global_graph",
+        "hops": null,
+        "entities": 0,
+        "relationships": 0,
+        "communities": 4,
+        "fallback": false
+      }
+    },
+    {
+      "id": "mh-34",
+      "config": "global_limit_5",
+      "route": "global_graph",
+      "hops": null,
+      "latency_ms": 2806.87,
+      "error": null,
+      "required_gold": 3,
+      "gold_in_results": 3,
+      "budgets": {
+        "1000": {
+          "prompt_tokens": 1394,
+          "retained_gold": 3
+        },
+        "1400": {
+          "prompt_tokens": 1394,
+          "retained_gold": 3
+        },
+        "1600": {
+          "prompt_tokens": 1893,
+          "retained_gold": 3
+        },
+        "2200": {
+          "prompt_tokens": 2392,
+          "retained_gold": 3
+        },
+        "3200": {
+          "prompt_tokens": 2891,
+          "retained_gold": 3
+        }
+      },
+      "trace": {
+        "route": "global_graph",
+        "hops": null,
+        "entities": 0,
+        "relationships": 0,
+        "communities": 4,
+        "fallback": false
+      }
+    }
+  ]
+}

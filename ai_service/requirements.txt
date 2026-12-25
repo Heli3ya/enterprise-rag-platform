@@ -16,3 +16,5 @@ networkx==3.7
 peft==0.22.0
 accelerate==1.16.0
 boto3==1.45.7
+# DKH-13: exact token counting for context-budget profiling and enforcement.
+tiktoken==0.11.0

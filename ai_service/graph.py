@@ -705,13 +705,22 @@ async def write_community_hierarchy(
     if not isinstance(levels, list):
         raise GraphScopeError("levels must be an array")
 
-    community_ids = [
-        str(community.get("community_id", ""))
-        for level in levels if isinstance(level, list)
-        for community in level if isinstance(community, dict)
-    ]
-    if any(not value for value in community_ids):
-        raise GraphScopeError("community_id is required")
+    # Validate the whole payload before touching the graph: a foreign
+    # community id must abort the write without even clearing this scope's
+    # previous membership edges.
+    community_ids = []
+    for level in levels:
+        if not isinstance(level, list):
+            raise GraphScopeError("each level must be an array")
+        for community in level:
+            if not isinstance(community, dict):
+                raise GraphScopeError("each community must be an object")
+            community_id = community.get("community_id")
+            if not isinstance(community_id, str) or not community_id:
+                raise GraphScopeError("community_id is required")
+            if not community_id.startswith(f"{tenant_id}:{department_id}:L"):
+                raise GraphScopeError("community_id is outside the requested scope")
+            community_ids.append(community_id)
 
     # Idempotent rewrite: remove only this scope's stale community nodes
     # and membership edges. A finer-grained rebuild must not leave the
@@ -894,8 +903,8 @@ async def local_graph_search(
 
     params = scope_params(tenant_id, department_id)
 
-    if hops not in (1, 2):
-        raise GraphScopeError("hops must be 1 or 2")
+    if hops not in (1, 2, 3):
+        raise GraphScopeError("hops must be between 1 and 3")
 
     clean_anchors = [
         anchor
@@ -922,22 +931,23 @@ async def local_graph_search(
         "tenant_id: $tenant_id, department_id: $department_id, "
         "entity_id: $key"
         "}) "
-        f"MATCH path = (start)-[rels*1..{hops}]-(neighbor:Entity) "
+        f"OPTIONAL MATCH path = (start)-[rels*1..{hops}]-(neighbor:Entity) "
         "WHERE neighbor.tenant_id = $tenant_id "
         "AND neighbor.department_id = $department_id "
         "AND all(r IN rels WHERE "
         "r.tenant_id = $tenant_id AND r.department_id = $department_id) "
+        "WITH start, path "
         "RETURN "
-        "[node IN nodes(path) | {"
+        "[node IN CASE WHEN path IS NULL THEN [start] ELSE nodes(path) END | {"
         "key: node.entity_id, name: node.name, kind: node.entity_type, "
         "document_ids: coalesce(node.document_ids, []), "
         "chunk_ids: coalesce(node.chunk_ids, [])"
         "}] AS nodes, "
-        "[r IN relationships(path) | {"
+        "[r IN CASE WHEN path IS NULL THEN [] ELSE relationships(path) END | {"
         "source: startNode(r).entity_id, target: endNode(r).entity_id, "
         "type: type(r), document_id: r.document_id"
         "}] AS links "
-        "ORDER BY size(nodes(path)) ASC "
+        "ORDER BY size(nodes) ASC "
         "LIMIT $per_entity"
     )
 
@@ -945,14 +955,9 @@ async def local_graph_search(
     relationships: dict[tuple, dict[str, Any]] = {}
 
     for anchor in clean_anchors:
-        entities[anchor["key"]] = {
-            "key": anchor["key"],
-            "name": anchor.get("name", ""),
-            "kind": anchor.get("kind"),
-            "document_ids": [int(value) for value in anchor.get("document_ids", [])],
-            "chunk_ids": [int(value) for value in anchor.get("chunk_ids", [])],
-        }
-
+        # The anchor is only trusted once the scoped MATCH proves it exists
+        # in this tenant/department: a foreign anchor key must contribute
+        # no node, chunk or document id at all.
         rows, _summary, _keys = await driver.execute_query(
             query,
             dict(
