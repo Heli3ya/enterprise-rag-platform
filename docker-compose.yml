@@ -138,8 +138,12 @@ services:
       AI_GRAPH_SUMMARY_TIMEOUT: ${AI_GRAPH_SUMMARY_TIMEOUT:-300}
       # Retrieval bounds: 1-2 hop local traversal and at most this many
       # community summaries per global Map-Reduce search.
+      # DKH-13 subtask 4: AI_GRAPH_MAX_HOPS and MAX_CONTEXT_TOKENS are the
+      # profiled optimal caps (see benchmarks/results/latency_profile.md).
+      AI_GRAPH_MAX_HOPS: ${AI_GRAPH_MAX_HOPS:-2}
       AI_GRAPH_LOCAL_HOPS: ${AI_GRAPH_LOCAL_HOPS:-2}
       AI_GRAPH_GLOBAL_LIMIT: ${AI_GRAPH_GLOBAL_LIMIT:-5}
+      MAX_CONTEXT_TOKENS: ${MAX_CONTEXT_TOKENS:-1400}
       # Domain Glossary & Query Expansion: Redis cache TTL and prompt cap.
       REDIS_CACHE_URL: "redis://redis:6379/1"
       AI_GLOSSARY_CACHE_SECONDS: ${AI_GLOSSARY_CACHE_SECONDS:-300}
@@ -237,6 +241,9 @@ services:
       AI_SERVICE_READ_TIMEOUT: ${AI_SERVICE_READ_TIMEOUT:-120}
       AI_SERVICE_LLM_READ_TIMEOUT: ${AI_SERVICE_LLM_READ_TIMEOUT:-600}
       DB_CONN_MAX_AGE: ${DB_CONN_MAX_AGE:-60}
+      # DKH-13 subtask 4: profiled GraphRAG cost caps.
+      AI_GRAPH_MAX_HOPS: ${AI_GRAPH_MAX_HOPS:-2}
+      MAX_CONTEXT_TOKENS: ${MAX_CONTEXT_TOKENS:-1400}
       # OCR runs only in the worker; these are read there, not here.
       OCR_LANGUAGES: ${OCR_LANGUAGES:-fas+eng}
       OCR_DPI: ${OCR_DPI:-150}

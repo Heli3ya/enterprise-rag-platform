@@ -751,3 +751,68 @@ def test_job_registry_rejects_a_second_concurrent_run(sample_dataset, tmp_path):
 
     with pytest.raises(EvaluationBusy):
         registry.start(SlowRunner(), RunRequest())
+
+
+# ---------------------------------------------------------------------------
+# Persian lexical metrics (DKH-13)
+# ---------------------------------------------------------------------------
+
+
+def test_persian_tokens_are_tokenized_and_zwnj_folded():
+    from evaluation.metrics import token_set, tokenize
+
+    tokens = tokenize("کارکنان دورکار باید «توافق‌نامه دورکاری» را امضا کنند و ۲۶ روز مرخصی دارند.")
+
+    assert "کارکنان" in tokens
+    assert "توافقنامه" in tokens  # ZWNJ removed, not split into two tokens
+    assert "دورکاری" in tokens
+    assert "امضا" in tokens
+    assert "۲۶" in tokens
+    assert "باید" not in tokens  # Persian stopword
+    assert "و" not in tokens
+    # Arabic yeh/kaf fold to Persian forms.
+    assert token_set("مدير") == token_set("مدیر")
+    assert token_set("كاري") == token_set("کاری")
+
+
+def test_persian_lexical_faithfulness_supports_grounded_answer_and_flags_invented_number():
+    context = (
+        "کمیته معاملات پیش از تصویب قرارداد باید تأییدیه امنیتی را از واحد "
+        "امنیت اطلاعات دریافت کند و این تأییدیه ۱۲ ماه اعتبار دارد."
+    )
+    grounded = faithfulness(
+        "تأییدیه امنیتی را واحد امنیت اطلاعات صادر می‌کند و ۱۲ ماه اعتبار دارد.",
+        [context],
+    )
+    assert grounded.method == "lexical"
+    assert grounded.score == 1.0
+
+    invented = faithfulness(
+        "تأییدیه امنیتی را واحد امنیت اطلاعات صادر می‌کند و ۲۴ ماه اعتبار دارد.",
+        [context],
+    )
+    assert invented.score < 1.0
+
+
+def test_persian_lexical_context_precision_rewards_relevant_chunk_order():
+    ground_truth = "کمیته معاملات پیش از تصویب قرارداد باید تأییدیه امنیتی را از واحد امنیت اطلاعات دریافت کند و این تأییدیه ۱۲ ماه اعتبار دارد."
+    relevant = (
+        "کمیته معاملات پیش از تصویب هر قرارداد موظف است تأییدیه امنیتی را از "
+        "واحد امنیت اطلاعات دریافت کند. این تأییدیه ۱۲ ماه اعتبار دارد."
+    )
+    irrelevant = "مرخصی استحقاقی سالانه کارکنان ۲۶ روز کاری است و ساعات کاری هفتگی ۴۴ ساعت است."
+
+    good_first = context_precision(
+        "تأییدیه امنیتی چه مدت اعتبار دارد؟",
+        ground_truth,
+        [relevant, irrelevant],
+    )
+    bad_first = context_precision(
+        "تأییدیه امنیتی چه مدت اعتبار دارد؟",
+        ground_truth,
+        [irrelevant, relevant],
+    )
+
+    assert good_first.method == "lexical"
+    assert good_first.score > bad_first.score
+    assert good_first.score > 0.5

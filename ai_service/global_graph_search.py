@@ -63,6 +63,10 @@ def _as_list(value: Any) -> list:
     return []
 
 
+def _valid_scope_id(value: Any) -> bool:
+    return isinstance(value, int) and not isinstance(value, bool) and value > 0
+
+
 def search_communities(
     vector: list[float],
     tenant_id: int,
@@ -71,7 +75,7 @@ def search_communities(
 ) -> list[dict[str, Any]]:
     """Cosine-search only this tenant/department's community summaries."""
 
-    if tenant_id <= 0 or department_id <= 0:
+    if not _valid_scope_id(tenant_id) or not _valid_scope_id(department_id):
         raise ValueError("tenant_id and department_id must be positive")
     if len(vector) != 384:
         raise ValueError("query vector must have 384 dimensions")

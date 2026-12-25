@@ -376,6 +376,13 @@ LOGGING = {
 }
 
 
+# DKH-13 subtask 4: profiled GraphRAG latency / token-cost caps.
+# These mirror the AI service defaults and docker-compose.yml.
+AI_GRAPH_MAX_HOPS = int(os.getenv("AI_GRAPH_MAX_HOPS", "2"))
+MAX_CONTEXT_TOKENS = int(os.getenv("MAX_CONTEXT_TOKENS", "1400"))
+RAG_CONTEXT_CHARS = int(os.getenv("RAG_CONTEXT_CHARS", "700"))
+
+
 # Sentry
 # Sentry's HTTP transport reads proxy variables directly. Some Windows
 # shells expose them as `host:port` without a scheme, and urllib3 then

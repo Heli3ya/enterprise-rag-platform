@@ -116,9 +116,15 @@ class LocalGraphSearchTests(unittest.IsolatedAsyncioTestCase):
         await graph.local_graph_search(1, 2, [ANCHOR], hops=1)
         self.assertIn("[rels*1..1]", self.driver.statements[0][0])
 
+    async def test_three_hops_are_supported_for_hop_tuning(self):
+        # DKH-13 subtask 4 profiles MAX_HOPS; the traversal layer therefore
+        # accepts the bounded 1..3 range while the service default stays 2.
+        await graph.local_graph_search(1, 2, [ANCHOR], hops=3)
+        self.assertIn("[rels*1..3]", self.driver.statements[0][0])
+
     async def test_invalid_hops_and_scope_are_rejected_before_query(self):
         with self.assertRaises(graph.GraphScopeError):
-            await graph.local_graph_search(1, 2, [ANCHOR], hops=3)
+            await graph.local_graph_search(1, 2, [ANCHOR], hops=4)
         with self.assertRaises(graph.GraphScopeError):
             await graph.local_graph_search(0, 2, [ANCHOR])
 

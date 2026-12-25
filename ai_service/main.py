@@ -1159,8 +1159,15 @@ async def graph_retrieve(
 
     try:
         if selected == ROUTE_LOCAL:
+            # DKH-13 subtask 4: AI_GRAPH_MAX_HOPS is the tuned traversal cap.
+            # AI_GRAPH_LOCAL_HOPS stays as a backward-compatible alias.
             try:
-                hops = int(os.getenv("AI_GRAPH_LOCAL_HOPS", "2"))
+                hops = int(
+                    os.getenv(
+                        "AI_GRAPH_MAX_HOPS",
+                        os.getenv("AI_GRAPH_LOCAL_HOPS", "2"),
+                    )
+                )
             except ValueError:
                 hops = 2
             hops = 2 if hops not in (1, 2) else hops

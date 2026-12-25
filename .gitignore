@@ -31,6 +31,9 @@ htmlcov/
 
 # RAG evaluation reports (generated at runtime)
 ai_service/evaluation/reports/
+# DKH-13: raw FaMTEB dataset parquet/subset and resumable benchmark checkpoints
+benchmarks/data/
+benchmarks/results/*.entries.jsonl
 # Local database dumps: they contain real users and password hashes
 enterprise_rag_db_*.sql
 # Agent workspace data
